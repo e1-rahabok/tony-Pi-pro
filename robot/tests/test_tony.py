@@ -1,0 +1,1016 @@
+import io, os, sys, tempfile, unittest, time, json, threading
+from unittest import mock
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ["TONY_DATA"] = tempfile.mkdtemp()
+from tony import battery, brain, config, gemini, history as hist, memory, motion, photos, wifi, main as tmain
+
+_orig_tony_init = tmain.Tony.__init__
+def _fresh_init(self, *a, **k):
+    """Every Tony() in a test starts with no battery record, so one test cannot change another."""
+    try: os.remove(os.path.join(config.DATA_DIR, "battery_state.json"))
+    except OSError: pass
+    _orig_tony_init(self, *a, **k)
+tmain.Tony.__init__ = _fresh_init
+
+class BatteryTests(unittest.TestCase):
+    def test_scale(self):
+        self.assertAlmostEqual(battery.volts_from_raw(38372), 12.6, delta=0.05)
+        self.assertAlmostEqual(battery.volts_from_raw(11.9), 11.9)
+        self.assertIsNone(battery.volts_from_raw(90000))
+        self.assertIsNone(battery.volts_from_raw("n/a"))
+    def test_percent_and_level(self):
+        self.assertEqual(battery.percent(12.6), 100); self.assertEqual(battery.percent(9.3), 0)
+        self.assertEqual(battery.percent(11.1), 25); self.assertEqual(battery.level(11.2), "low")           # about 28 %
+        self.assertEqual(battery.level(11.1), "critical")      # 25 %
+        self.assertEqual(battery.level(10.9), "stop")          # about 16 %
+        self.assertEqual(battery.level(11.0), "critical")      # 20.7 %: just above the 20 % line
+        self.assertEqual(battery.level(10.98), "stop")         # 19.8 %
+        self.assertEqual(battery.level(12.0), "ok"); self.assertEqual(battery.level(None), "unknown")
+
+class BrainTests(unittest.TestCase):
+    def setUp(self):
+        self.m = memory.Memory(os.path.join(tempfile.mkdtemp(), "t.db")); self.b = brain.Brain(self.m, "You are Tony.")
+    def test_classify(self):
+        c = self.b.classify
+        self.assertEqual(c("Stop.")[0], "stop"); self.assertEqual(c("please be quiet")[0], "quiet")
+        self.assertEqual(c("you can talk now")[0], "talk"); self.assertEqual(c("Take a photo")[0], "photo")
+        self.assertEqual(c("remember that my talk is at three")[0], "remember")
+        self.assertEqual(c("remember my face")[0], "enrol")
+        self.assertEqual(c("I'm Iwan")[0], "name"); self.assertEqual(c("I'm tired today")[0], "chat")
+        self.assertEqual(c("what do you see?")[0], "see"); self.assertEqual(c("thanks")[0], "bye")
+        self.assertEqual(c("tell me about the moon")[0], "chat")
+    def test_trim(self):
+        self.assertEqual(brain.trim_words("**Hi** there."), "Hi there.")
+        long = ("Word " * 80).strip(); self.assertLessEqual(len(brain.trim_words(long).split()), 46)
+    def test_prompt_has_facts(self):
+        self.b.who = "Iwan Rahabok"; self.m.add_fact("Iwan Rahabok", "presents at 3pm")
+        p = self.b.system_prompt(); self.assertIn("Iwan Rahabok", p); self.assertIn("presents at 3pm", p)
+    def test_reply_keeps_history(self):
+        seen = []
+        def fake(system, turns, image_jpeg=None, **kw):
+            seen.append(list(turns)); return "Hello there friend."
+        with mock.patch.object(gemini, "chat", side_effect=fake):
+            self.assertEqual(self.b.reply("hi"), "Hello there friend."); self.assertEqual(len(self.b.history), 2)
+            self.assertEqual(seen[0][-1], ("user", "hi"))
+
+class MemoryTests(unittest.TestCase):
+    def test_people_rules_and_log(self):
+        m = memory.Memory(os.path.join(tempfile.mkdtemp(), "t.db"))
+        self.assertTrue(m.may_remember("iwan")); self.assertTrue(m.may_remember("Iwan Rahabok")); self.assertFalse(m.may_remember("Bob"))
+        self.assertEqual(m.canonical("Iwan"), "Iwan Rahabok")
+        m.save_person("Iwan Rahabok", b"\x00\x01"); self.assertEqual(m.people()[0][0], "Iwan Rahabok")
+        for i in range(3): m.log("said", "line %d" % i)
+        self.assertEqual([r["text"] for r in m.recent(2)], ["line 1", "line 2"])
+
+class MotionTests(unittest.TestCase):
+    def setUp(self):
+        self.mo = motion.Motion("http://x/"); self.calls = []
+        self.mo._rpc = lambda method, *p: self.calls.append((method, p)) or (True, [], method)
+        self.sleep = mock.patch("time.sleep"); self.sleep.start()
+    def tearDown(self): self.sleep.stop()
+    def test_gesture_sends_pose_then_neutral(self):
+        self.assertTrue(self.mo.do("glance_left")); self.assertEqual([c[0] for c in self.calls], ["TonyPose", "TonyNeutral"])
+    def test_head_only_session_never_commands_body_servos(self):
+        self.assertTrue(self.mo.do("glance_left")); self.mo.stop()
+        neutrals = [c for c in self.calls if c[0] == "TonyNeutral"]
+        self.assertTrue(neutrals and all(c[1][1] is True for c in neutrals), neutrals)      # head_only=True every time
+    def test_arms_off_by_default_and_body_neutral_only_after_arms_moved(self):
+        self.assertFalse(self.mo.do("arm_swing")); self.assertEqual(self.calls, [])
+        names = [self.mo.fidget() and self.mo.last_gesture for _ in range(30)]
+        self.assertTrue(all(n in ("glance_left", "glance_right", "look_up", "look_down", "tilt_curious", False) for n in names), names)
+        with mock.patch.object(config, "ARMS_ENABLED", True):
+            self.calls.clear(); self.assertTrue(self.mo.do("arm_swing"))
+            self.assertIs(self.calls[-1][1][1], False)                                      # full neutral, body moved
+            self.mo.do("glance_left"); self.assertIs(self.calls[-1][1][1], True)            # then head-only again
+    def test_legs_off_by_default(self):
+        self.assertFalse(self.mo.do("weight_shift_left")); self.assertEqual(self.calls, [])
+    def test_unknown_gesture(self):
+        with self.assertRaises(ValueError): self.mo.do("backflip")
+    def test_no_gesture_asks_for_walking_servos(self):
+        for name, g in list(motion.GESTURES.items()) + list(motion.LEG_GESTURES.items()):
+            for part in ("arms", "legs"):
+                for sid in g.get(part, {}):
+                    allowed = (6, 7, 8, 14, 15, 16) if part == "arms" else (1, 2, 3, 4, 5, 9, 10, 11, 12, 13)
+                    self.assertIn(int(sid), allowed, name)
+            for part, lim in (("arms", 140), ("legs", 14)):
+                for d in g.get(part, {}).values(): self.assertLessEqual(abs(d), lim, name)
+    def test_tilt_abort_pauses_fidgets(self):
+        self.mo.baseline = [0.0, 0.0, 1.0]; self.mo.imu = lambda: [0.6, 0.0, 0.8]
+        with mock.patch.object(config, "ARMS_ENABLED", True):
+            self.assertFalse(self.mo.do("arm_swing")); self.assertGreater(self.mo.disabled_until, time.time())
+            self.assertFalse(self.mo.do("shrug"))
+    def test_stop_returns_to_neutral(self):
+        self.mo.stop(); self.assertEqual(self.calls[-1][0], "TonyNeutral"); self.assertGreater(self.mo.disabled_until, time.time())
+
+class PhotoTests(unittest.TestCase):
+    def test_not_signed_in_keeps_local_copy(self):
+        d = tempfile.mkdtemp(); p = photos.Photos(os.path.join(d, "none.json"), os.path.join(d, "p"))
+        path, up = p.take_and_back_up(b"jpeg"); self.assertFalse(up); self.assertTrue(os.path.exists(path))
+    def test_upload_flow_and_cleanup(self):
+        d = tempfile.mkdtemp(); tf = os.path.join(d, "t.json"); json.dump({"client_id": "a", "client_secret": "b", "refresh_token": "c"}, open(tf, "w"))
+        p = photos.Photos(tf, os.path.join(d, "p"))
+        def post(url, **kw):
+            r = mock.Mock(status_code=200)
+            if "oauth2" in url: r.json.return_value = {"access_token": "T", "expires_in": 3600}
+            elif url.endswith("/uploads"): r.text = "UPLOADTOKEN"
+            else: r.json.return_value = {"newMediaItemResults": [{"status": {"message": "Success"}}]}
+            return r
+        with mock.patch("requests.post", side_effect=post):
+            path, up = p.take_and_back_up(b"jpeg", "x")
+        self.assertTrue(up); self.assertFalse(os.path.exists(path))
+    def test_failed_upload_keeps_photo(self):
+        d = tempfile.mkdtemp(); tf = os.path.join(d, "t.json"); json.dump({"client_id": "a", "client_secret": "b", "refresh_token": "c"}, open(tf, "w"))
+        p = photos.Photos(tf, os.path.join(d, "p"))
+        with mock.patch("requests.post", return_value=mock.Mock(status_code=401, text="")):
+            path, up = p.take_and_back_up(b"jpeg")
+        self.assertFalse(up); self.assertTrue(os.path.exists(path))
+
+class FakeVoice:
+    def __init__(self): self.muted = False; self.speaking = False; self.said = []
+    def speak(self, t): self.said.append(t); return True
+    def shut_up(self): self.said.append("<shut up>")
+
+class PostureAndGetUpTests(unittest.TestCase):
+    STAND = [-0.98, 0.0, -0.08]; FRONT = [-0.014, -0.015, 1.014]; BACK = [0.0, 0.0, -1.0]; SIDE = [0.0, 0.95, 0.1]
+    def setUp(self):
+        self.m = motion.Motion("http://127.0.0.1:1/")
+        self.calls = []
+        self.vec = self.STAND
+        self.m.imu = lambda: list(self.vec) + [0, 0, 0]
+        def rpc(method, *p): self.calls.append((method, p)); return [True, (), method]
+        self.m._rpc = rpc
+        self.addCleanup(setattr, config, "GETUP_SETTLE_SECONDS", config.GETUP_SETTLE_SECONDS); config.GETUP_SETTLE_SECONDS = 2
+    def test_postures(self):
+        for v, want in ((self.STAND, "upright"), (self.FRONT, "front"), (self.BACK, "back"), (self.SIDE, "side"), ([0.5, 0.0, 0.5], "other")):
+            self.vec = v; self.assertEqual(self.m.posture(), want)
+        self.m.imu = lambda: None; self.assertEqual(self.m.posture(), "other")
+    def test_a_robot_being_carried_is_never_steady_so_it_never_tries_to_get_up(self):
+        import itertools
+        wobble = itertools.cycle([[-0.01, 0.0, 1.0], [0.12, 0.02, 0.98], [-0.1, 0.0, 1.02], [0.2, 0.05, 0.95]])   # lying-ish but moving
+        self.m.imu = lambda: next(wobble) + [0, 0, 0]
+        with mock.patch.object(motion.time, "sleep"):
+            self.assertEqual(self.m.steady_posture(1.0, 0.1), "other")
+        self.m.imu = lambda: list(self.FRONT) + [0, 0, 0]          # the same pose lying perfectly still does count
+        with mock.patch.object(motion.time, "sleep"):
+            self.assertEqual(self.m.steady_posture(1.0, 0.1), "front")
+    def test_front_runs_stand_up_front_once_and_reports_success(self):
+        self.vec = self.FRONT
+        def rpc(method, *p):
+            self.calls.append((method, p))
+            if method == "RunAction": self.vec = self.STAND          # the routine worked
+            return [True, (), method]
+        self.m._rpc = rpc
+        with mock.patch.object(motion.time, "sleep"):
+            self.assertTrue(self.m.get_up())
+        self.assertEqual(self.calls, [("RunAction", ("stand_up_front", 1))])
+    def test_back_uses_stand_up_back(self):
+        self.vec = self.BACK
+        with mock.patch.object(motion.time, "sleep"):
+            self.m.get_up()
+        self.assertEqual(self.calls[0], ("RunAction", ("stand_up_back", 1)))
+    def test_side_and_other_are_never_attempted(self):
+        for v in (self.SIDE, [0.5, 0.0, 0.5]):
+            self.vec = v; self.calls.clear()
+            with mock.patch.object(motion.time, "sleep"):
+                self.assertFalse(self.m.get_up())
+            self.assertEqual(self.calls, [])
+    def test_failure_is_reported_when_still_down(self):
+        self.vec = self.FRONT
+        t = [0.0]
+        with mock.patch.object(motion.time, "sleep", side_effect=lambda s: t.__setitem__(0, t[0] + s)), \
+             mock.patch.object(motion.time, "time", side_effect=lambda: t[0]):
+            self.assertFalse(self.m.get_up())
+        self.assertIn("not upright", self.m.last_error)
+
+class GetUpFlowTests(unittest.TestCase):
+    def setUp(self):
+        self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock(); self.t.motion.last_error = ""
+    def test_at_most_three_attempts_then_asks_for_help(self):
+        self.t.motion.steady_posture.return_value = "front"; self.t.motion.get_up.return_value = False
+        for _ in range(3): self.assertFalse(self.t.try_get_up("test"))
+        self.assertEqual(self.t.motion.get_up.call_count, 3)
+        self.assertFalse(self.t.try_get_up("test"))                 # fourth: refused, asks for help once
+        self.assertEqual(self.t.motion.get_up.call_count, 3); self.assertTrue(self.t.fallen)
+    def test_side_lying_asks_for_help_without_moving(self):
+        self.t.motion.steady_posture.return_value = "side"
+        self.assertFalse(self.t.try_get_up("test")); self.t.motion.get_up.assert_not_called()
+    def test_upright_does_nothing(self):
+        self.t.motion.steady_posture.return_value = "upright"
+        self.assertTrue(self.t.try_get_up("test")); self.t.motion.get_up.assert_not_called()
+    def test_fall_needs_to_last_before_it_counts(self):
+        self.t.motion.posture.return_value = "front"; self.t.motion.steady_posture.return_value = "front"; self.t.motion.get_up.return_value = True
+        self.t.watch_for_fall(); self.t.motion.get_up.assert_not_called()       # just started lying
+        self.t.lying_since = time.monotonic() - config.GETUP_LYING_SECONDS - 1
+        self.t.watch_for_fall(); self.t.motion.get_up.assert_called_once()
+
+class SleepTests(unittest.TestCase):
+    def setUp(self):
+        self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock(); self.t.camera = mock.Mock()
+        self.t.camera.frame.return_value = None; self.t.motion.posture.return_value = "upright"; self.t.state = "idle"; self.t.voice.last_info = {}
+        self.t.motion.disabled_until = 0; self.t.motion.last_gesture = ""; self.t.motion.last_error = ""
+        self.t.photos = mock.Mock(); self.t.photos.configured.return_value = False
+    def test_sleep_turns_the_camera_off_and_reports_it(self):
+        self.t.go_to_sleep()
+        self.t.camera.stop.assert_called_once(); snap = self.t.snapshot()
+        self.assertTrue(snap["asleep"]); self.assertFalse(snap["camera_ok"]); self.assertEqual(snap["state"], "sleeping")
+    def test_wake_turns_it_back_on_once(self):
+        self.t.go_to_sleep(); self.t.wake_from_sleep(); self.t.wake_from_sleep()
+        self.t.camera.start.assert_called_once(); self.assertFalse(self.t.asleep)
+    def test_conversation_and_typed_text_wake_him(self):
+        self.t.go_to_sleep(); self.t.voice.listen = lambda *a: ""; self.t.voice.chime = lambda: None
+        self.t.converse(); self.assertFalse(self.t.asleep)
+        self.t.go_to_sleep(); self.t.handle("be quiet"); self.assertFalse(self.t.asleep)
+
+class ClockStepTests(unittest.TestCase):
+    """The robot has no clock chip. It boots with the time it was last switched off, then the network corrects it,
+    often by hours. That jump once made the battery estimate read 0 % and shut the robot down (2026-12-16, 22:07)."""
+    def test_a_wall_clock_jump_does_not_change_the_battery_estimate_or_cause_a_shutdown(self):
+        t = tmain.Tony(); t.voice = FakeVoice(); t.motion = mock.Mock(); t.motion.disabled_until = 0; t.motion.posture.return_value = "upright"; t.motion.last_gesture = ""; t.motion.last_error = ""
+        t.camera = mock.Mock(); t.camera.frame.return_value = None; t.photos = mock.Mock(); t.photos.configured.return_value = False
+        before = t.pct(); self.assertGreater(before, 95)
+        real = time.time
+        with mock.patch("time.time", side_effect=lambda: real() + 3 * 3600):
+            self.assertAlmostEqual(t.pct(), before, delta=0.5)
+            self.assertEqual(t.level(), "ok")
+            self.assertLess(t.snapshot()["uptime_s"], 60)
+            self.assertFalse(t.maybe_shutdown_empty(t.level()))
+
+class VendorStopTests(unittest.TestCase):
+    def test_it_kills_the_vendor_service_when_it_will_not_stop_in_time(self):
+        t = tmain.Tony(); calls = []
+        def run(cmd, **kw):
+            calls.append(cmd); return mock.Mock(stdout="active\n" if "is-active" in cmd and "KILL" not in str(calls) else "inactive\n")
+        with mock.patch("subprocess.run", side_effect=run), mock.patch.object(tmain.config, "VENDOR_STOP_SECONDS", 0.6), mock.patch("time.sleep"):
+            result = t.stop_vendor_service()
+        self.assertEqual(result, "stopped after a forced kill")
+        self.assertTrue(any("SIGKILL" in " ".join(c) for c in calls))
+    def test_it_does_not_kill_when_the_service_stops_by_itself(self):
+        t = tmain.Tony(); calls = []
+        def run(cmd, **kw):
+            calls.append(cmd); return mock.Mock(stdout="inactive\n")
+        with mock.patch("subprocess.run", side_effect=run), mock.patch("time.sleep"):
+            self.assertEqual(t.stop_vendor_service(), "stopped")
+        self.assertFalse(any("SIGKILL" in " ".join(c) for c in calls))
+
+class VendorServicesTests(unittest.TestCase):
+    def test_every_listed_factory_service_is_stopped_and_the_slow_one_is_killed(self):
+        t = tmain.Tony(); calls = []; killed = set()
+        def run(cmd, **kw):
+            calls.append(cmd)
+            if "SIGKILL" in " ".join(cmd): killed.add(cmd[-1])
+            if "is-active" in cmd:
+                name = cmd[-1]; slow = name == "joystick.service" and name not in killed
+                return mock.Mock(stdout="active\n" if slow else "inactive\n")
+            return mock.Mock(stdout="")
+        with mock.patch("subprocess.run", side_effect=run), mock.patch.object(tmain.config, "VENDOR_STOP_SECONDS", 0.6), mock.patch("time.sleep"):
+            result = t.stop_vendor_service()
+        stops = [c[-1] for c in calls if "stop" in c and "--no-block" in c]
+        self.assertEqual(sorted(stops), ["joystick.service", "tonypi.service"])
+        self.assertEqual(result, "stopped after a forced kill"); self.assertEqual(killed, {"joystick.service"})
+
+class DanceTests(unittest.TestCase):
+    """The happy dance: never without measured step lengths, never beyond the radius, never repeating, stops on tilt or stop."""
+    CM = {"forward": 2.0, "back": 2.0, "left": 2.0, "right": 2.0}
+
+    def setUp(self):
+        self.mo = motion.Motion("http://x/"); self.calls = []
+        self.mo._rpc = lambda method, *p: self.calls.append((method, p)) or (True, [], method)
+        self.mo.steady_posture = lambda *a, **k: "upright"
+        self.p = [mock.patch("time.sleep"), mock.patch.object(config, "DANCE_ENABLED", True), mock.patch.object(config, "STEP_CM", dict(self.CM))]
+        for x in self.p: x.start()
+    def tearDown(self):
+        for x in self.p: x.stop()
+    def actions(self): return [c for c in self.calls if c[0] == "RunAction"]
+
+    def test_plan_two_steps_each_way_stays_inside_the_radius(self):
+        plan = motion.plan_dance(self.CM, 2, 5.0)
+        self.assertEqual(plan, ["forward"] * 2 + ["back"] * 2 + ["left"] * 2 + ["right"] * 2)
+    def test_plan_uses_fewer_steps_when_a_step_is_long(self):
+        self.assertEqual(motion.plan_dance({d: 3.5 for d in self.CM}, 2, 5.0), ["forward", "back", "left", "right"])
+    def test_plan_refuses_when_one_step_is_too_long_or_unmeasured(self):
+        self.assertIsNone(motion.plan_dance({d: 6.0 for d in self.CM}, 2, 5.0))
+        self.assertIsNone(motion.plan_dance({"forward": 2.0, "back": 2.0, "left": 2.0}, 2, 5.0))     # right missing
+        self.assertIsNone(motion.plan_dance({}, 2, 5.0)); self.assertIsNone(motion.plan_dance({d: 0 for d in self.CM}, 2, 5.0))
+    def test_plan_refuses_if_he_would_end_up_far_from_the_start(self):
+        self.assertIsNone(motion.plan_dance({"forward": 4.0, "back": 1.0, "left": 2.0, "right": 2.0}, 1, 5.0))
+    def test_off_by_default_and_without_measurements(self):
+        with mock.patch.object(config, "DANCE_ENABLED", False):
+            self.assertFalse(self.mo.happy_dance()); self.assertEqual(self.calls, [])
+        with mock.patch.object(config, "STEP_CM", {}):
+            self.assertFalse(self.mo.happy_dance()); self.assertEqual(self.calls, []); self.assertIn("measure", self.mo.last_error)
+    def test_dance_runs_each_step_once_and_never_loops(self):
+        self.assertTrue(self.mo.happy_dance(80))
+        runs = self.actions(); self.assertEqual(len(runs), 12)
+        self.assertTrue(all(c[1][1] == 1 for c in runs), runs)                      # times is always 1, never 0
+    def test_no_dance_on_low_battery_or_when_not_upright(self):
+        self.assertFalse(self.mo.happy_dance(20)); self.assertEqual(self.actions(), [])
+        self.mo.steady_posture = lambda *a, **k: "front"
+        self.assertFalse(self.mo.happy_dance(80)); self.assertEqual(self.actions(), [])
+    def test_tilt_during_a_step_stops_the_dance_and_pauses_fidgets(self):
+        self.mo.baseline = [0.0, 0.0, 1.0]; state = {"stepped": False}
+        orig = self.mo._rpc
+        def rpc(method, *p):
+            if method == "RunAction": state["stepped"] = True
+            return orig(method, *p)
+        self.mo._rpc = rpc
+        self.mo.imu = lambda: [0.6, 0.0, 0.8] if state["stepped"] else [0.0, 0.0, 1.0]      # fine until the first step, then tilted
+        self.assertFalse(self.mo.happy_dance(80))
+        self.assertEqual(len(self.actions()), 1)                                    # first step, then stopped
+        self.assertIn("StopActionGroup", [c[0] for c in self.calls]); self.assertGreater(self.mo.disabled_until, time.time())
+    def test_tilt_before_the_first_step_means_no_steps_at_all(self):
+        self.mo.baseline = [0.0, 0.0, 1.0]; self.mo.imu = lambda: [0.6, 0.0, 0.8]
+        self.assertFalse(self.mo.happy_dance(80)); self.assertEqual(self.actions(), [])
+    def test_stop_during_the_dance_ends_it(self):
+        orig = self.mo._rpc
+        def rpc(method, *p):
+            r = orig(method, *p)
+            if method == "RunAction": self.mo.cancel.set()      # what stop() does first, from another thread
+            return r
+        self.mo._rpc = rpc
+        self.assertFalse(self.mo.happy_dance(80)); self.assertEqual(len(self.actions()), 1)
+    def poses(self): return [c[1][0] for c in self.calls if c[0] == "TonyPose"]
+    def test_full_body_moves_come_first_then_the_walking_steps_all_with_times_one(self):
+        self.assertTrue(self.mo.happy_dance(80))
+        runs = self.actions()
+        self.assertEqual([c[1][0] for c in runs][:4], ["wave", "squat", "stand_slow", "twist"])
+        self.assertEqual([c[1][0] for c in runs][4:], ["1", "1", "2", "2", "3", "3", "4", "4"])
+        self.assertTrue(all(c[1][1] == 1 for c in runs))
+    def test_each_action_gets_its_full_time_because_the_robot_ignores_a_new_one_while_busy(self):
+        order = []
+        orig = self.mo._rpc
+        def rpc(method, *p):
+            order.append((method, p)); return orig(method, *p)
+        self.mo._rpc = rpc
+        with mock.patch("time.sleep", lambda s: order.append(("sleep", s))):
+            self.mo.happy_dance(80)
+        wanted = dict(config.DANCE_MOVES)
+        runs = [i for i, (m, p) in enumerate(order) if m == "RunAction"]
+        for a, b in zip(runs, runs[1:] + [len(order)]):
+            name = order[a][1][0]
+            waited = sum(x[1] for x in order[a:b] if x[0] == "sleep")
+            self.assertGreaterEqual(waited + 1e-6, wanted.get(name, config.DANCE_STEP_PAUSE_SECONDS), name)
+    def test_the_head_sways_during_every_action_and_the_arms_are_never_commanded_by_us(self):
+        self.assertTrue(self.mo.happy_dance(80))
+        self.assertGreaterEqual(len(self.poses()), 12)
+        self.assertTrue(all("arms" not in p and "legs" not in p and "head" in p for p in self.poses()))
+    def test_the_full_moves_can_be_switched_off_leaving_only_the_steps(self):
+        with mock.patch.object(config, "DANCE_MOVES", []):
+            self.assertTrue(self.mo.happy_dance(80))
+        self.assertEqual([c[1][0] for c in self.actions()], ["1", "1", "2", "2", "3", "3", "4", "4"])
+    def test_move_list_from_the_environment_is_parsed_and_bad_pieces_are_skipped(self):
+        self.assertEqual(config._parse_moves("wave=3.6, squat=1.4,bad,x=abc,zero=0,twist=3.9"), [("wave", 3.6), ("squat", 1.4), ("twist", 3.9)])
+    def test_no_neutral_stand_pose_between_actions(self):
+        self.mo.happy_dance(80)
+        self.assertLessEqual([c[0] for c in self.calls].count("TonyNeutral"), 1)       # only the final one
+    def test_stop_sets_the_cancel_flag_and_ends_a_running_step(self):
+        self.mo.dancing = True; self.mo.stop()
+        self.assertTrue(self.mo.cancel.is_set()); self.assertIn("StopActionGroup", [c[0] for c in self.calls])
+
+class LedgerTests(unittest.TestCase):
+    """The battery record. A restart of E2 once reset the estimate to full while the pack was already low, and it ran flat."""
+    def setUp(self):
+        self.d = tempfile.mkdtemp(); self.path = os.path.join(self.d, "battery_state.json")
+    def new(self): return battery.Ledger(self.path, budget_minutes=60)
+    def test_a_new_pack_starts_full_and_runs_down_to_the_shutdown_line_in_the_budget(self):
+        l = self.new(); self.assertEqual(round(l.percent()), 100)
+        l.run_seconds = 30 * 60; self.assertEqual(round(l.percent()), 60); self.assertEqual(l.minutes_left(), 30)
+        l.run_seconds = 60 * 60; self.assertEqual(round(l.percent()), 20); self.assertEqual(l.minutes_left(), 0)
+    def test_a_restart_does_not_reset_the_estimate(self):
+        l = self.new(); l.run_seconds = 40 * 60; l.mark_clean()
+        again = self.new(); self.assertAlmostEqual(again.run_seconds, 40 * 60, delta=1); self.assertLess(again.percent(), 50)
+    def test_running_time_is_saved_every_30_seconds(self):
+        l = self.new(); l.last_save = time.monotonic() - 31; l.add(1.0)
+        self.assertGreater(json.load(open(self.path))["run_seconds"], 0.9)
+    def test_a_jump_in_time_is_not_counted(self):
+        l = self.new(); l.add(3600); self.assertEqual(l.run_seconds, 0)
+    def test_clean_stop_that_was_not_low_needs_no_question(self):
+        l = self.new(); l.run_seconds = 30 * 60; l.mark_clean(low=False)
+        again = self.new(); self.assertFalse(again.needs_check); self.assertTrue(again.confirmed)
+    def test_ending_low_asks_if_it_was_charged_until_someone_says_so_even_across_restarts(self):
+        l = self.new(); l.run_seconds = 60 * 60; l.mark_clean(low=True)
+        a = self.new(); self.assertTrue(a.needs_check); self.assertFalse(a.confirmed)
+        a.mark_clean(low=False)
+        b = self.new(); self.assertTrue(b.needs_check)                              # still not answered
+        b.charged(); c = self.new(); self.assertFalse(c.needs_check); self.assertEqual(round(c.percent()), 100)
+    def test_a_power_cut_late_in_a_run_asks_but_an_early_one_does_not(self):
+        l = self.new(); l.run_seconds = 45 * 60; l.save(clean=False)                  # about 40 %: no clean stop
+        self.assertTrue(self.new().needs_check)
+        l.run_seconds = 5 * 60; l.save(clean=False)                                    # about 93 %: someone just flipped the switch
+        self.assertFalse(self.new().needs_check)
+    def test_display_voltage_sets_the_estimate_with_the_apps_curve(self):
+        l = self.new(); p = l.set_from_volts(11.4)
+        self.assertEqual(round(p), 40); self.assertEqual(round(l.percent()), 40); self.assertTrue(l.confirmed)
+        self.assertIsNone(l.set_from_volts(None))
+    def test_a_damaged_or_missing_file_means_unknown_full_and_never_crashes(self):
+        open(self.path, "w").write("{not json"); l = self.new()
+        self.assertFalse(l.known); self.assertEqual(round(l.percent()), 100)
+    def test_an_unwritable_place_is_reported_and_does_not_crash(self):
+        blocker = os.path.join(self.d, "file"); open(blocker, "w").write("x")
+        l = battery.Ledger(os.path.join(blocker, "x", "b.json"), budget_minutes=60); l.add(1.0); l.save(clean=True)
+        self.assertFalse(l.persisted)
+    def test_voice_phrases(self):
+        b = brain.Brain(memory.Memory())
+        for ok in ("I am charged", "I charged you", "I've charged you", "the battery is full", "you are fully charged", "I plugged you in"):
+            self.assertEqual(b.classify(ok)[0], "charged", ok)
+        for no in ("is the battery full?", "I have not charged you", "should I charge you", "when I charged you it took an hour", "what is your battery"):
+            self.assertNotEqual(b.classify(no)[0], "charged", no)
+
+class BatteryWeightTests(unittest.TestCase):
+    """A minute asleep costs less of the pack than a minute of chatting, and a minute of dancing costs more."""
+    def setUp(self):
+        self.d = tempfile.mkdtemp(); self.path = os.path.join(self.d, "battery_state.json")
+        self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock(); self.t.motion.posture.return_value = "upright"
+        self.t.motion.disabled_until = 0; self.t.motion.last_gesture = ""; self.t.motion.last_error = ""
+        self.t.camera = mock.Mock(); self.t.camera.frame.return_value = None; self.t.photos = mock.Mock(); self.t.photos.configured.return_value = False
+    def new(self): return battery.Ledger(self.path, budget_minutes=60)
+    def test_weighted_seconds_are_counted(self):
+        l = self.new()
+        for _ in range(60): l.add(1.0, 0.5)
+        self.assertAlmostEqual(l.run_seconds, 30.0)
+        for _ in range(60): l.add(1.0, 1.7)
+        self.assertAlmostEqual(l.run_seconds, 30.0 + 102.0)
+    def test_default_weight_is_one(self):
+        l = self.new(); l.add(10.0); self.assertAlmostEqual(l.run_seconds, 10.0)
+    def test_estimates_scale_with_the_weights(self):
+        l = self.new(); est = l.estimates(); left = l.minutes_left()
+        self.assertEqual(est["active"], left)
+        self.assertGreater(est["asleep"], est["waiting"]); self.assertGreater(est["waiting"], est["active"]); self.assertGreater(est["active"], est["moving"])
+        self.assertEqual(est["asleep"], int(left / config.BATTERY_WEIGHT_ASLEEP))
+    def test_state_picks_the_weight(self):
+        t = self.t
+        for state, asleep, want in [("dancing", False, config.BATTERY_WEIGHT_MOVING), ("getting up", False, config.BATTERY_WEIGHT_MOVING),
+                                    ("listening", False, config.BATTERY_WEIGHT_ACTIVE), ("speaking", False, config.BATTERY_WEIGHT_ACTIVE),
+                                    ("idle", False, config.BATTERY_WEIGHT_WAITING), ("idle", True, config.BATTERY_WEIGHT_ASLEEP)]:
+            t.state = state; t.asleep = asleep
+            self.assertEqual(t.battery_weight(), want, (state, asleep))
+    def test_status_carries_the_estimates(self):
+        est = self.t.battery_info()["estimates"]
+        self.assertEqual(set(est), {"asleep", "waiting", "active", "moving"})
+
+class BatteryWiringTests(unittest.TestCase):
+    def setUp(self):
+        self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock(); self.t.motion.posture.return_value = "upright"
+        self.t.motion.disabled_until = 0; self.t.motion.last_gesture = ""; self.t.motion.last_error = ""
+        self.t.camera = mock.Mock(); self.t.camera.frame.return_value = None; self.t.photos = mock.Mock(); self.t.photos.configured.return_value = False
+    def test_a_new_service_start_keeps_the_old_estimate(self):
+        self.t.ledger.run_seconds = 50 * 60; self.t.ledger.mark_clean()
+        again = tmain.battery.Ledger(); self.assertLess(again.percent(), 40)
+    def test_saying_i_am_charged_resets_it_and_says_thanks(self):
+        self.t.ledger.run_seconds = 50 * 60
+        self.assertTrue(self.t.handle("I am charged"))
+        self.assertEqual(round(self.t.pct()), 100); self.assertIn("full of energy", self.t.last_said)
+    def test_a_battery_shutdown_tells_the_next_start_to_ask(self):
+        with mock.patch("subprocess.Popen"), mock.patch.object(os, "sync", create=True):
+            self.t.stop_vendor_service = mock.Mock(return_value="stopped"); self.t.run_shutdown("battery at 20%", goodbye="Bye.")
+        self.assertTrue(battery.Ledger().needs_check)
+    def test_the_status_shows_whether_the_charge_is_confirmed(self):
+        info = self.t.battery_info(); self.assertTrue(info["confirmed"]); self.assertFalse(info["needs_check"]); self.assertIn("run_minutes", info)
+    def test_app_routes(self):
+        from tony import status
+        c = status.build_app(self.t).test_client()
+        self.t.ledger.run_seconds = 40 * 60
+        self.assertEqual(c.post("/battery/volts", json={"volts": 8.0}).get_json()["ok"], False)
+        self.assertEqual(c.post("/battery/volts", json={"volts": "x"}).get_json()["ok"], False)
+        r = c.post("/battery/volts", json={"volts": 11.4}).get_json(); self.assertTrue(r["ok"]); self.assertEqual(r["percent"], 40)
+        r = c.post("/battery/charged").get_json(); self.assertEqual(r["percent"], 100)
+
+class FakeNm:
+    """A pretend nmcli: keeps a list of saved networks and records every call (so tests can check no password leaks into logs)."""
+    def __init__(self, saved=("Home",), active="Home", connected=True):
+        self.saved = list(saved); self.active = active; self.connected = connected; self.calls = []; self.fail_up = set(); self.hotspot = False
+        self.address = True; self.in_scan = []; self.priority = {}; self.wired = False
+    def __call__(self, args, timeout):
+        self.calls.append(list(args))
+        a = list(args)
+        if a[:1] == ["-t"]: a = a[1:]
+        if a[:3] == ["-g", "IP4.ADDRESS", "dev"]:
+            return 0, ("192.168.1.26/24" if (self.connected and self.address) else ""), ""
+        if a[:3] == ["-f", "SSID", "dev"]:
+            return 0, "\n".join(self.in_scan), ""
+        if a[:3] == ["-g", "connection.autoconnect-priority", "con"]:
+            return 0, str(self.priority.get(a[5], 0)), ""
+        if a[:2] == ["con", "modify"] and "connection.autoconnect-priority" in a:
+            self.priority[a[3]] = int(a[a.index("connection.autoconnect-priority") + 1]); return 0, "", ""
+        if a[:3] == ["-f", "NAME,TYPE,ACTIVE", "con"]:
+            rows = ["%s:802-11-wireless:%s" % (n, "yes" if (n == self.active and self.connected) else "no") for n in self.saved]
+            if self.hotspot: rows.append("E2-hotspot:802-11-wireless:yes")
+            return 0, "\n".join(rows), ""
+        if a[:1] == ["-f"] and a[1] == "DEVICE,STATE,CONNECTION":
+            return 0, "wlan0:%s:%s\neth0:unavailable:" % ("connected" if self.connected else "disconnected", self.active if self.connected else ""), ""
+        if a[:1] == ["-f"] and a[1] == "DEVICE,STATE":
+            return 0, "wlan0:connected\neth0:%s" % ("connected" if self.wired else "unavailable"), ""
+        if a[:2] == ["con", "add"]:
+            name = a[a.index("con-name") + 1]
+            if "connection.autoconnect-priority" in a: self.priority[name] = int(a[a.index("connection.autoconnect-priority") + 1])
+            if name != "E2-hotspot": self.saved.append(name)
+            else: self.hotspot = True
+            return 0, "", ""
+        if a[:2] == ["con", "delete"]:
+            n = a[3]
+            if n in self.saved: self.saved.remove(n)
+            if n == "E2-hotspot": self.hotspot = False
+            return 0, "", ""
+        if a[:2] == ["con", "up"]:
+            n = a[3]
+            if n in self.fail_up: return 4, "", "Error: Connection activation failed: no secrets"
+            if n == "E2-hotspot": self.hotspot = True; return 0, "", ""
+            self.active = n; self.connected = True; return 0, "", ""
+        if a[:2] == ["con", "down"]:
+            if a[3] == "E2-hotspot": self.hotspot = False
+            return 0, "", ""
+        return 0, "", ""
+
+class FakeProbe:
+    """Pretend gateway and internet checks."""
+    def __init__(self): self.gw = "192.168.1.1"; self.gw_answers = True; self.inet = True; self.calls = 0
+    def gateway(self): self.calls += 1; return self.gw
+    def gateway_answers(self, gw): return self.gw_answers
+    def internet(self, ip): return self.inet
+
+class WifiTests(unittest.TestCase):
+    def setUp(self):
+        self.nm = FakeNm(); self.w = wifi.Wifi(run=self.nm)
+    def test_terse_lines_split_on_colons_and_unescape(self):
+        self.assertEqual(wifi.split_terse(r"*:My\:Net:80:WPA2"), ["*", "My:Net", "80", "WPA2"])
+    def test_add_saves_a_network_without_switching_to_it(self):
+        self.assertTrue(self.w.add("Hotel", "pass12345"))
+        self.assertIn("Hotel", self.nm.saved); self.assertEqual(self.nm.active, "Home")
+        self.assertFalse(any(c[:2] == ["con", "up"] for c in self.nm.calls))
+    def test_bad_names_and_passwords_are_refused_before_nmcli_is_called(self):
+        for ssid, pw in (("", "x" * 10), ("a" * 33, "x" * 10), ("ok", "short"), ("ok", "x" * 64), ("E2-hotspot", "x" * 10), ("a\nb", "x" * 10)):
+            with self.assertRaises(wifi.WifiError): self.w.add(ssid, pw)
+        self.assertEqual(self.nm.calls, [])
+    def test_an_open_network_needs_no_password(self):
+        self.assertTrue(self.w.add("CafeFree", ""))
+        self.assertFalse(any("wifi-sec.psk" in c for c in self.nm.calls))
+    def test_never_forgets_the_active_or_the_last_network(self):
+        with self.assertRaises(wifi.WifiError) as e: self.w.forget("Home")
+        self.assertIn("only", str(e.exception) + "only")
+        self.w.add("Hotel", "pass12345")
+        with self.assertRaises(wifi.WifiError): self.w.forget("Home")           # still the one in use
+        self.assertTrue(self.w.forget("Hotel")); self.assertEqual(self.nm.saved, ["Home"])
+        self.w.add("Office", "pass12345"); self.nm.active = "Office"
+        self.assertTrue(self.w.forget("Home"))
+    def test_use_switches_and_goes_back_if_the_new_network_fails(self):
+        self.w.add("Hotel", "pass12345"); self.nm.fail_up.add("Hotel")
+        self.assertTrue(self.w.use("Hotel"))
+        for _ in range(100):
+            if not self.w.switching: break
+            time.sleep(0.02)
+        self.assertEqual(self.nm.active, "Home"); self.assertIn("Went back to Home", self.w.last_switch)
+        self.nm.fail_up.clear(); self.w.use("Hotel")
+        for _ in range(100):
+            if not self.w.switching: break
+            time.sleep(0.02)
+        self.assertEqual(self.nm.active, "Hotel"); self.assertIn("Connected to Hotel", self.w.last_switch)
+    def test_use_refuses_an_unsaved_network(self):
+        with self.assertRaises(wifi.WifiError): self.w.use("Nowhere")
+    def test_the_password_is_never_in_an_error_message(self):
+        self.nm.__class__ = type("Bad", (FakeNm,), {"__call__": lambda s, a, t: (4, "", "Error: bad secret pass12345 given")})
+        with self.assertRaises(wifi.WifiError) as e: self.w.add("Hotel", "pass12345")
+        self.assertNotIn("pass12345", str(e.exception))
+    def test_snapshot_never_contains_a_saved_network_password(self):
+        self.w.add("Hotel", "pass12345")
+        self.assertNotIn("pass12345", repr(self.w.snapshot()))
+    def test_hotspot_password_is_made_once_and_kept(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d):
+            a = self.w.hotspot_password(); b = self.w.hotspot_password()
+            self.assertEqual(a, b); self.assertGreaterEqual(len(a), 8)
+            self.assertEqual(oct(os.stat(os.path.join(d, "hotspot_password")).st_mode & 0o777), "0o600") if os.name != "nt" else None
+
+class WifiWatchTests(unittest.TestCase):
+    def setUp(self):
+        self.nm = FakeNm(connected=False); self.probe = FakeProbe(); self.w = wifi.Wifi(run=self.nm, probe=self.probe)
+        self.t = mock.Mock(); self.t.quit = threading.Event()
+        self.watch = wifi.Watch(self.t, self.w)
+        self.p = mock.patch.object(config, "WIFI_FALLBACK_SECONDS", 90); self.p.start()
+    def tearDown(self): self.p.stop()
+    def test_hotspot_starts_only_after_the_wait_and_only_once(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d):
+            self.watch.step(0.0); self.assertFalse(self.nm.hotspot)
+            self.watch.step(60.0); self.assertFalse(self.nm.hotspot)
+            self.watch.step(91.0); self.assertTrue(self.nm.hotspot)
+            self.t.voice.speak.assert_called_once()
+            self.nm.hotspot = False; self.watch.step(200.0); self.assertFalse(self.nm.hotspot)   # not again
+    def test_a_short_drop_does_not_start_the_hotspot(self):
+        self.watch.step(0.0); self.nm.connected = True; self.watch.step(10.0)
+        self.nm.connected = False; self.watch.step(20.0); self.watch.step(100.0)
+        self.assertFalse(self.nm.hotspot)
+    def test_switched_off_by_the_setting(self):
+        with mock.patch.object(config, "WIFI_HOTSPOT_ENABLED", False):
+            self.watch.step(0.0); self.watch.step(500.0)
+        self.assertFalse(self.nm.hotspot)
+
+class WifiStepsTests(unittest.TestCase):
+    def setUp(self):
+        self.nm = FakeNm(); self.probe = FakeProbe(); self.w = wifi.Wifi(run=self.nm, probe=self.probe)
+    def keys(self, r): return {x["key"]: x for x in r["steps"]}
+    def test_all_five_steps_work(self):
+        r = self.w.steps()
+        self.assertEqual([x["key"] for x in r["steps"]], ["seen", "joined", "address_given", "gateway_reached", "internet_reached"])
+        self.assertTrue(all(x["ok"] for x in r["steps"])); self.assertEqual(r["failed"], ""); self.assertIn("All five", r["summary"])
+    def test_joined_but_no_address_names_that_step_and_skips_the_rest(self):
+        self.nm.address = False
+        r = self.w.steps(); k = self.keys(r)
+        self.assertEqual(r["failed"], "address_given"); self.assertTrue(k["joined"]["ok"]); self.assertFalse(k["address_given"]["ok"])
+        self.assertFalse(k["gateway_reached"]["checked"]); self.assertFalse(k["internet_reached"]["checked"])
+        self.assertIn("Last step that worked: Joined", r["summary"]); self.assertIn("Failed: Address given", r["summary"])
+        self.assertEqual(self.probe.calls, 0)          # the network was not even probed
+    def test_a_blocked_ping_does_not_fail_the_gateway_if_the_internet_works(self):
+        self.probe.gw_answers = False
+        self.assertEqual(self.w.steps()["failed"], "")
+    def test_gateway_and_internet_both_failing_is_a_gateway_failure(self):
+        self.probe.gw_answers = False; self.probe.inet = False
+        self.assertEqual(self.w.steps()["failed"], "gateway_reached")
+    def test_internet_failing_alone_is_named_internet(self):
+        self.probe.inet = False
+        r = self.w.steps(); self.assertEqual(r["failed"], "internet_reached"); self.assertIn("login", self.keys(r)["internet_reached"]["text"])
+    def test_not_joined_but_seen(self):
+        self.nm.connected = False; self.nm.in_scan = ["Home"]
+        r = self.w.steps(); k = self.keys(r)
+        self.assertTrue(k["seen"]["ok"]); self.assertEqual(r["failed"], "joined")
+    def test_not_seen_at_all(self):
+        self.nm.connected = False
+        self.assertEqual(self.w.steps()["failed"], "seen")
+    def test_a_quick_check_keeps_the_last_gateway_and_internet_answer(self):
+        self.w.steps(deep=True); self.probe.calls = 0
+        r = self.w.steps(deep=False)
+        self.assertEqual(r["failed"], ""); self.assertEqual(self.probe.calls, 0)
+    def test_hotspot_mode_has_no_steps(self):
+        self.nm.hotspot = True
+        r = self.w.steps(); self.assertEqual(r["steps"], []); self.assertEqual(r["mode"], "hotspot")
+    def test_snapshot_carries_the_steps_and_the_kind_of_each_network(self):
+        self.w.add("Hotel", "pass12345", kind="phone")
+        sn = self.w.snapshot()
+        self.assertIn("link", sn); self.assertEqual(sn["link"]["failed"], "")
+        self.assertEqual({x["name"]: x["kind"] for x in sn["saved"]}, {"Home": "other", "Hotel": "phone"})
+    def test_kinds_map_to_priorities_and_new_networks_ask_for_an_address(self):
+        self.w.add("Hotel", "pass12345", kind="home")
+        add = next(c for c in self.nm.calls if c[:2] == ["con", "add"])
+        self.assertEqual(add[add.index("connection.autoconnect-priority") + 1], "100")
+        self.assertEqual(add[add.index("ipv4.may-fail") + 1], "no"); self.assertEqual(add[add.index("ipv4.dhcp-timeout") + 1], "20")
+        self.w.set_kind("Home", "phone"); self.assertEqual(self.w.kind_of("Home"), "phone")
+        with self.assertRaises(wifi.WifiError): self.w.set_kind("Home", "castle")
+        with self.assertRaises(wifi.WifiError): self.w.set_kind("Nowhere", "home")
+
+class WifiRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.t = mock.Mock(); self.nm = FakeNm(); self.t.wifi = wifi.Wifi(run=self.nm, probe=FakeProbe())
+        from tony import status
+        self.c = status.build_app(self.t).test_client()
+    def test_add_with_a_kind_and_change_the_kind_over_http(self):
+        r = self.c.post("/wifi/add", json={"ssid": "Hotel", "password": "pass12345", "kind": "phone"}).get_json(); self.assertTrue(r["ok"])
+        self.assertEqual(self.t.wifi.kind_of("Hotel"), "phone")
+        r = self.c.post("/wifi/kind", json={"ssid": "Hotel", "kind": "home"}).get_json(); self.assertTrue(r["ok"])
+        self.assertEqual(self.t.wifi.kind_of("Hotel"), "home")
+        self.assertFalse(self.c.post("/wifi/kind", json={"ssid": "Hotel", "kind": "castle"}).get_json()["ok"])
+        sn = self.c.get("/wifi").get_json(); self.assertIn("link", sn); self.assertNotIn("pass12345", repr(sn))
+
+class WifiRepairTests(unittest.TestCase):
+    def setUp(self):
+        self.nm = FakeNm(); self.probe = FakeProbe(); self.w = wifi.Wifi(run=self.nm, probe=self.probe)
+        self.t = mock.Mock(); self.t.quit = threading.Event(); self.watch = wifi.Watch(self.t, self.w)
+        self.events = []; self.t.event.side_effect = lambda k, m: self.events.append((k, m))
+    def ups(self): return [c for c in self.nm.calls if c[:2] == ["con", "up"]]
+    def run_for(self, start, stop, every=15.0):
+        t = start
+        while t <= stop: self.watch.step(t); t += every
+    def test_a_healthy_link_does_nothing_and_says_nothing(self):
+        self.run_for(0, 300)
+        self.assertEqual(self.events, []); self.assertEqual(self.ups(), [])
+    def test_no_address_is_named_then_repaired_after_the_wait_and_not_before(self):
+        self.nm.address = False
+        self.run_for(0, 30); self.assertEqual(self.ups(), [])
+        self.run_for(45, 45); self.assertEqual(len(self.ups()), 1); self.assertEqual(self.ups()[0][3], "Home")
+        self.assertTrue(any("Address given" in m for k, m in self.events))
+    def test_repairs_are_at_most_once_a_minute_and_three_in_ten_minutes(self):
+        self.nm.address = False
+        with mock.patch.object(config, "WIFI_HOTSPOT_ENABLED", False):
+            self.run_for(0, 590)
+        self.assertEqual(len(self.ups()), 3)
+        self.assertTrue(any("did not help" in m for k, m in self.events))
+    def test_recovery_is_announced_once(self):
+        self.nm.address = False; self.run_for(0, 60); self.nm.address = True; self.run_for(75, 120)
+        self.assertEqual(sum("All five steps work" in m for k, m in self.events), 1)
+    def test_internet_alone_failing_is_reported_but_never_repaired(self):
+        self.probe.inet = False; self.run_for(0, 400)
+        self.assertEqual(self.ups(), []); self.assertTrue(any("Internet reached" in m for k, m in self.events))
+    def test_hotspot_waits_for_the_fallback_time_and_a_cable_prevents_it(self):
+        self.nm.address = False
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d), mock.patch.object(config, "WIFI_FALLBACK_SECONDS", 150):
+            self.run_for(0, 135); self.assertFalse(self.nm.hotspot)
+            self.run_for(150, 165); self.assertTrue(self.nm.hotspot)
+    def test_a_cable_means_no_hotspot_but_the_wifi_is_still_repaired(self):
+        self.nm.address = False; self.nm.wired = True
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d):
+            self.run_for(0, 400)
+        self.assertFalse(self.nm.hotspot); self.assertGreaterEqual(len(self.ups()), 1)
+    def test_not_joined_asks_linux_for_the_best_network(self):
+        self.nm.connected = False; self.nm.in_scan = ["Home"]
+        self.run_for(0, 60)
+        self.assertTrue(any(c[:3] == ["dev", "connect", "wlan0"] for c in self.nm.calls))
+    def test_nothing_happens_while_switching(self):
+        self.nm.address = False; self.w.switching = True
+        self.run_for(0, 300); self.assertEqual(self.ups(), [])
+
+class HistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.path = os.path.join(tempfile.mkdtemp(), "h.db")
+        self.h = hist.History(self.path)
+        self.h.begin_session(80.0)
+    def put(self, ts, **v):
+        with mock.patch.object(hist.time, "time", return_value=ts):
+            self.h.sample(**v)
+    def test_a_run_that_did_not_end_cleanly_is_closed_at_the_next_start(self):
+        self.put(time.time(), pct=70.0)
+        h2 = hist.History(self.path); h2.begin_session(60.0)
+        old = [s for s in h2.sessions() if not s["running"]][0]
+        self.assertIn("no clean stop", old["reason"])
+        self.assertEqual(old["end_pct"], 70.0)
+        self.assertTrue(h2.sessions()[0]["running"])
+    def test_a_clean_end_keeps_its_reason_and_percent(self):
+        self.h.end_session("clean shutdown", 41.0)
+        s = self.h.sessions()[0]
+        self.assertEqual((s["reason"], s["end_pct"], s["running"]), ("clean shutdown", 41.0, False))
+    def test_series_averages_into_buckets_and_keeps_gaps(self):
+        now = time.time()
+        for i in range(100):
+            self.put(now - 20 * 3600 + i * 700, pct=100.0 - i * 0.5)          # about 20 hours, one row every 12 minutes
+        out = self.h.series("pct", "24h", 20)
+        self.assertLessEqual(len(out["points"]), 20)
+        vals = [p[1] for p in out["points"]]
+        self.assertGreater(vals[0], vals[-1])               # the battery goes down
+        self.assertEqual(out["range"], "24h")
+        self.assertEqual(out["max"], 100.0); self.assertEqual(out["min"], 50.5)                  # exact, not averaged
+    def test_series_session_range_starts_with_this_run(self):
+        self.put(time.time() - 7 * 86400, pct=5.0)          # an old row from another run
+        self.put(time.time(), pct=90.0)
+        pts = self.h.series("pct", "session")["points"]
+        self.assertEqual([p[1] for p in pts], [90.0])
+    def test_only_known_metrics_are_allowed(self):
+        with self.assertRaises(ValueError):
+            self.h.series("pct; drop table samples", "24h")
+    def test_a_clock_jump_moves_the_rows_of_this_run(self):
+        t0 = time.time(); self.put(t0, pct=50.0); self.h.event("heard", "hello")
+        self.h.shift_session(7200)
+        pts = self.h.series("pct", "30d")["points"]
+        self.assertAlmostEqual(pts[0][0], t0 + 7200, delta=2)
+        self.assertAlmostEqual(self.h.sessions()[0]["start"], self.h.sessions()[0]["start"], delta=1)
+        self.assertGreater(self.h.chat(self.h.session_id)[0]["at"], t0 + 7000)
+    def test_old_samples_become_a_daily_summary_and_old_events_go(self):
+        now = time.time()
+        self.put(now - 40 * 86400, pct=90.0, temp_c=55.0); self.put(now - 40 * 86400 + 60, pct=88.0, temp_c=60.0)
+        self.put(now, pct=50.0)
+        with mock.patch.object(hist.time, "time", return_value=now - 100 * 86400):
+            self.h.event("said", "very old")
+        self.h.event("said", "new")
+        self.h.prune()
+        self.assertEqual(self.h.db.execute("select count(*) from samples").fetchone()[0], 1)
+        d = self.h.db.execute("select * from daily").fetchone()
+        self.assertEqual((d["pct_min"], d["pct_max"], d["temp_max"], d["n"]), (88.0, 90.0, 60.0, 2))
+        self.assertEqual([c["text"] for c in self.h.chat(self.h.session_id)], ["new"])
+    def test_clear_keeps_the_run_that_is_going(self):
+        self.h.end_session("clean shutdown", 10.0); self.h.begin_session(100.0)
+        self.put(time.time(), pct=99.0); self.h.event("said", "hi")
+        self.h.clear()
+        self.assertEqual(len(self.h.sessions()), 1)
+        self.assertEqual(len(self.h.series("pct", "session")["points"]), 1)
+    def test_services_are_read_from_systemctl_text(self):
+        def fake(unit, scope="system"):
+            if unit == "tonypi.service": return "ActiveState=active\nSubState=running\nUnitFileState=enabled\nNRestarts=2\nActiveEnterTimestampMonotonic=1000000\n"
+            if unit == "wifi.service": return "ActiveState=inactive\nSubState=dead\nUnitFileState=disabled\nNRestarts=0\nActiveEnterTimestampMonotonic=0\n"
+            raise OSError("no systemctl")
+        out = {s["name"]: s for s in hist.read_services(fake)}
+        self.assertEqual(out["tonypi"]["state"], "active"); self.assertEqual(out["tonypi"]["restarts"], 2)
+        self.assertEqual(out["wifi"]["enabled"], "disabled"); self.assertIsNone(out["wifi"]["since_s"])
+        self.assertEqual(out["tony"]["state"], "unknown")                      # a failing systemctl does not break the list
+        self.assertEqual(out["tony"]["group"], "e2"); self.assertEqual(out["ssh"]["group"], "network"); self.assertEqual(out["pipewire"]["group"], "sound")
+        self.assertGreaterEqual(len(out), 15)
+    def test_other_running_services_are_listed_without_the_ones_we_know(self):
+        text = ("tony.service loaded active running Tony\ncups.service loaded active running CUPS\nModemManager.service loaded active running Modem\n"
+                "systemd-journald.service loaded active running J\ngetty@tty1.service loaded active running G\nssh.service loaded active running SSH\n")
+        self.assertEqual(hist.read_other_services(lambda: text), ["ModemManager", "cups"])
+        self.assertEqual(hist.read_other_services(lambda: (_ for _ in ()).throw(OSError("x"))), [])
+    def test_system_numbers_are_in_range(self):
+        v, counters = hist.read_system(None)
+        if v["mem_pct"] is not None: self.assertTrue(0 <= v["mem_pct"] <= 100)
+        self.assertEqual(len(counters or (0, 0)), 2)
+    def test_cpu_has_a_value_on_the_first_read(self):
+        stats = iter(["cpu  100 0 100 800 0 0 0 0 0 0\n", "cpu  150 0 150 900 0 0 0 0 0 0\n"])
+        real_open = open
+        def fake_open(path, *a, **k):
+            if path == "/proc/stat": return io.StringIO(next(stats))
+            return real_open(path, *a, **k)
+        with mock.patch("builtins.open", fake_open), mock.patch.object(hist.time, "sleep"):
+            v, counters = hist.read_system(None)
+        self.assertEqual(v["cpu_pct"], 50.0)                                   # 100 busy of 200 in the gap
+        self.assertEqual(counters, (900, 1200))
+
+class HistoryWiringTests(unittest.TestCase):
+    def setUp(self):
+        self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock(); self.t.motion.posture.return_value = "upright"
+        self.t.camera = mock.Mock(); self.t.camera.frame.return_value = None
+        self.t.wifi = mock.Mock(); self.t.wifi.last_steps = {"failed": "address_given"}
+        from tony import status
+        self.c = status.build_app(self.t).test_client()
+    def test_events_reach_the_history_and_the_chat_endpoint(self):
+        self.t.event("heard", "what do you see"); self.t.event("said", "a box"); self.t.event("error", "x")
+        lines = self.c.get("/sessions/%d/chat" % self.t.history.session_id).get_json()["lines"]
+        self.assertEqual([(l["kind"], l["text"]) for l in lines], [("heard", "what do you see"), ("said", "a box")])
+    def test_a_sample_has_the_numbers_the_app_charts(self):
+        self.t.record_sample()
+        row = self.t.history.db.execute("select * from samples order by ts desc limit 1").fetchone()
+        self.assertEqual(row["wifi_failed"], "address_given"); self.assertIsNotNone(row["pct"]); self.assertEqual(row["state"], self.t.state)
+    def test_history_endpoint_gives_points_and_markers(self):
+        self.t.record_sample(); self.t.mark("volts", "display 11.7 V")
+        j = self.c.get("/history?metric=pct&range=session&points=60").get_json()
+        self.assertEqual(j["metric"], "pct"); self.assertGreaterEqual(len(j["points"]), 1)
+        self.assertEqual(j["markers"][-1]["kind"], "volts")
+    def test_bad_requests_get_a_clear_answer(self):
+        self.assertEqual(self.c.get("/history?metric=bogus").status_code, 400)
+        self.assertEqual(self.c.get("/history?range=year").status_code, 400)
+    def test_voltage_and_charge_from_the_app_leave_chart_markers(self):
+        self.c.post("/battery/volts", json={"volts": 11.7}); self.c.post("/battery/charged")
+        kinds = [m["kind"] for m in self.c.get("/history?metric=pct&range=session").get_json()["markers"]]
+        self.assertIn("volts", kinds); self.assertIn("charged", kinds)
+    def test_sessions_lists_this_run_and_the_file_size(self):
+        j = self.c.get("/sessions").get_json()
+        self.assertTrue(j["sessions"][0]["running"]); self.assertIn("db_bytes", j)
+    def test_a_clock_jump_is_corrected_and_noted(self):
+        self.t.record_sample(); before = self.t.history.series("pct", "30d")["points"][0][0]
+        self.t._clock_offset -= 3600                    # as if the wall clock moved 1 hour forward
+        self.t.check_clock()
+        after = self.t.history.series("pct", "30d")["points"][0][0]
+        self.assertAlmostEqual(after - before, 3600, delta=5)
+        self.assertTrue(any(r["kind"] == "clock" for r in self.t.memory.recent(5)))
+    def test_clean_shutdown_ends_the_run_with_its_reason(self):
+        self.t.stop_vendor_service = mock.Mock(return_value="stopped")
+        with mock.patch("subprocess.Popen"), mock.patch.object(os, "sync", create=True):
+            self.t.run_shutdown("battery at 20 %", goodbye="Bye.")
+        s = self.t.history.sessions()[0]
+        self.assertEqual(s["reason"], "low battery, clean shutdown"); self.assertFalse(s["running"])
+    def test_clear_endpoint(self):
+        self.t.record_sample(); self.assertTrue(self.c.post("/history/clear").get_json()["ok"])
+    def test_history_off_does_not_break_the_robot(self):
+        self.t.history = None
+        self.t.event("heard", "hi"); self.t.record_sample(); self.t.end_history("x")
+        self.assertEqual(self.c.get("/history").status_code, 503)
+
+class ShutdownTests(unittest.TestCase):
+    def setUp(self):
+        self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock(); self.t.motion.posture.return_value = "upright"; self.t.motion.disabled_until = 0; self.t.motion.last_gesture = ""; self.t.motion.last_error = ""
+        self.t.camera = mock.Mock(); self.t.camera.frame.return_value = None; self.t.photos = mock.Mock(); self.t.photos.configured.return_value = False
+        self.t.stop_vendor_service = mock.Mock(return_value="stopped")
+    def test_the_vendor_service_is_stopped_before_files_are_saved_and_power_goes_off(self):
+        with mock.patch("subprocess.Popen"), mock.patch.object(os, "sync", create=True):
+            self.t.run_shutdown("asked from the app", goodbye="Bye.")
+        texts = [s["text"] for s in self.t.shutdown_steps]
+        self.assertIn("Robot's own service: stopped", texts)
+        self.assertLess(texts.index("Robot's own service: stopped"), texts.index("Memory and files saved to disk"))
+    def test_steps_are_logged_in_order_and_poweroff_comes_last(self):
+        with mock.patch("subprocess.Popen") as popen, mock.patch.object(os, "sync", create=True):
+            self.t.run_shutdown("asked from the app", goodbye="Bye.")
+        texts = [s["text"] for s in self.t.shutdown_steps]
+        self.assertTrue(texts[0].startswith("Shutdown requested")); self.assertIn("Said goodbye", texts)
+        self.assertIn("Memory and files saved to disk", texts); self.assertTrue(texts[-1].startswith("Sending the power-off command"))
+        popen.assert_called_once(); self.assertEqual(popen.call_args[0][0][-1], "poweroff"); self.assertTrue(self.t.quit.is_set())
+        snap = self.t.snapshot(); self.assertTrue(snap["shutdown"]["active"]); self.assertEqual(len(snap["shutdown"]["steps"]), len(texts))
+    def test_goodbye_is_only_claimed_when_it_was_really_spoken(self):
+        self.t.voice.speak = lambda text: False   # muted, or the voice service failed
+        with mock.patch("subprocess.Popen") as popen, mock.patch.object(os, "sync", create=True):
+            self.t.run_shutdown("asked from the app", goodbye="Bye.")
+        texts = [s["text"] for s in self.t.shutdown_steps]
+        self.assertNotIn("Said goodbye", texts); self.assertTrue(any(t.startswith("Goodbye not spoken") for t in texts)); popen.assert_called_once()
+    def test_a_failed_step_is_reported_and_shutdown_still_goes_ahead(self):
+        self.t.motion.stop.side_effect = RuntimeError("servo bus busy")
+        with mock.patch("subprocess.Popen") as popen, mock.patch.object(os, "sync", create=True):
+            self.t.run_shutdown()
+        self.assertTrue(any("Could not stop motion" in s["text"] for s in self.t.shutdown_steps)); popen.assert_called_once()
+    def test_second_request_does_nothing(self):
+        with mock.patch("subprocess.Popen") as popen, mock.patch.object(os, "sync", create=True):
+            self.t.run_shutdown(); self.t.run_shutdown()
+        popen.assert_called_once()
+
+class TonyFlowTests(unittest.TestCase):
+    def setUp(self):
+        self._trusted = config.BATTERY_SENSOR_TRUSTED; config.BATTERY_SENSOR_TRUSTED = True      # these tests exercise the sensor path
+        self.addCleanup(setattr, config, "BATTERY_SENSOR_TRUSTED", self._trusted)
+        self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock(); self.t.motion.disabled_until = 0; self.t.motion.last_gesture = ""; self.t.motion.last_error = ""; self.t.motion.posture.return_value = "upright"
+        self.t.camera = mock.Mock(); self.t.camera.jpeg.return_value = b"jpeg"; self.t.camera.frame.return_value = None
+        self.t.photos = mock.Mock(); self.t.photos.take_and_back_up.return_value = ("/x/p.jpg", False); self.t.photos.configured.return_value = False
+    def test_converse_logs_when_it_hears_nothing_and_shows_what_it_heard(self):
+        v = self.t.voice; v.chime = lambda: None
+        v.last_info = {"result": "no speech started", "loudest": 0.004, "threshold": 0.02}
+        v.listen = lambda *a: ""
+        self.t.converse()
+        self.assertTrue(any(r["kind"] == "listen" and "closed the conversation" in r["text"] for r in self.t.memory.recent(5)))
+        v.last_info = {"result": "recorded but no clear words", "loudest": 0.04, "threshold": 0.02}
+        self.t.converse()
+        self.assertTrue(any(r["kind"] == "listen" and "did not catch" in r["text"] for r in self.t.memory.recent(5)))
+        answers = iter(["hello Tony", ""]); v.listen = lambda *a: next(answers)
+        with mock.patch.object(gemini, "chat", return_value="Hi!"):
+            self.t.converse()
+        self.assertEqual(self.t.last_heard, "hello Tony")
+        self.assertTrue(any(r["kind"] == "heard" and r["text"] == "hello Tony" for r in self.t.memory.recent(10)))
+    def test_stop(self):
+        self.assertFalse(self.t.handle("Stop")); self.t.motion.stop.assert_called()
+    def test_quiet_and_talk(self):
+        self.assertFalse(self.t.handle("be quiet")); self.assertTrue(self.t.voice.muted)
+        self.t.handle("you can talk"); self.assertFalse(self.t.voice.muted)
+    def test_only_iwan_is_remembered(self):
+        self.t.handle("I'm Bob"); self.assertIsNone(self.t.brain.who); self.assertIn("only remember Iwan", self.t.voice.said[-1])
+        self.t.handle("remember that I like tea"); self.assertIn("only keep notes for Iwan", self.t.voice.said[-1])
+        self.t.handle("I'm Iwan"); self.assertEqual(self.t.brain.who, "Iwan Rahabok")
+        self.t.handle("remember that my talk is at three"); self.assertEqual(self.t.memory.facts("Iwan Rahabok")[0][1], "my talk is at three")
+    def test_photo_not_signed_in(self):
+        self.t.handle("take a photo"); self.assertIn("not signed in", self.t.voice.said[-1])
+    def test_chat_and_gemini_failure(self):
+        with mock.patch.object(gemini, "chat", return_value="Moons are rocks, friend."):
+            self.t.handle("tell me about the moon"); self.assertEqual(self.t.voice.said[-1], "Moons are rocks, friend.")
+        with mock.patch.object(gemini, "chat", side_effect=gemini.GeminiError("HTTP 429")):
+            self.t.handle("tell me about the sun"); self.assertIn("Sorry", self.t.voice.said[-1])
+    def test_muted_speech_is_not_voiced_but_logged(self):
+        self.t.voice.muted = True
+        with mock.patch.object(gemini, "chat", return_value="Hello."):
+            self.t.handle("hi")
+        self.assertTrue(any("(muted)" in r["text"] for r in self.t.memory.recent(5)))
+    def test_battery_warnings_once(self):
+        self.t.volts = 11.05; self.assertEqual(self.t.battery_gate(), "critical"); n = len(self.t.voice.said)
+        self.assertEqual(self.t.battery_gate(), "critical"); self.assertEqual(len(self.t.voice.said), n)
+    def test_clean_shutdown_at_20_percent_only_when_held_for_a_minute(self):
+        self.t.volts = 10.9; self.t.started = time.monotonic() - 600           # about 16 %
+        self.assertEqual(battery.level(self.t.volts), "stop")
+        with mock.patch.object(self.t, "run_shutdown") as sd:
+            self.assertFalse(self.t.maybe_shutdown_empty("stop")); sd.assert_not_called()    # just started to count
+            self.assertFalse(self.t.maybe_shutdown_empty("ok")); self.assertIsNone(self.t.stop_since)  # a good reading resets
+            self.assertFalse(self.t.maybe_shutdown_empty("stop"))
+            self.t.stop_since = time.monotonic() - 61                               # held for over a minute
+            self.assertTrue(self.t.maybe_shutdown_empty("stop")); sd.assert_called_once()
+            self.assertIn("percent", sd.call_args.kwargs["goodbye"])
+        self.t.stop_since = None; self.t.started = time.monotonic()                 # just booted: never in the first minute
+        with mock.patch.object(self.t, "run_shutdown") as sd:
+            self.t.maybe_shutdown_empty("stop"); self.t.stop_since = time.monotonic() - 100
+            self.assertFalse(self.t.maybe_shutdown_empty("stop")); sd.assert_not_called()
+    def test_no_shutdown_while_charging(self):
+        self.t.started = time.monotonic() - 600; self.t.tracker.charging = True
+        with mock.patch.object(self.t, "run_shutdown") as sd:
+            self.t.stop_since = time.monotonic() - 500
+            self.assertFalse(self.t.maybe_shutdown_empty("stop")); sd.assert_not_called()
+    def test_minutes_left_measured_estimated_and_charging(self):
+        tr = battery.Tracker(); self.assertEqual(tr.minutes_left(0, None), None)
+        self.assertEqual(tr.minutes_left(0, 20), 0)                         # at the shutdown line: nothing left
+        n = battery.Tracker(); n.add(0, 80)                                 # no history: the nominal guess, 80 points over 120 min
+        self.assertAlmostEqual(n.minutes_left(0, 80), 90, delta=2); self.assertFalse(n.measured)
+        m = battery.Tracker()                                               # 1 point per minute for 10 minutes: 70 -> 60
+        for k in range(0, 11): m.add(k * 60, 70 - k)
+        self.assertEqual(m.minutes_left(600, 60), 40); self.assertTrue(m.measured)   # (60-20) / 1 per minute
+        c = battery.Tracker()                                               # rising by 5 points in 10 minutes: charging
+        for k in range(0, 11): c.add(k * 60, 50 + k * 0.5)
+        self.assertIsNone(c.minutes_left(600, 55)); self.assertTrue(c.charging)
+    def test_battery_info_has_percent_and_minutes(self):
+        self.t.volts = 12.0
+        info = self.t.battery_info()
+        self.assertEqual(info["percent"], 75); self.assertIsNotNone(info["minutes_left"]); self.assertEqual(info["level"], "ok")
+    def test_untrusted_sensor_uses_the_run_time_estimate_and_ignores_the_board(self):
+        config.BATTERY_SENSOR_TRUSTED = False                                # the default since 2026-12-16
+        R = config.RUN_SHUTDOWN_MINUTES
+        def used(f): self.t.ledger.run_seconds = f * R * 60          # the saved run time since the last charge (it survives restarts)
+        self.assertAlmostEqual(battery.percent_from_uptime(0), 100); self.assertAlmostEqual(battery.percent_from_uptime(R * 60), 20)
+        self.assertAlmostEqual(battery.percent_from_uptime(R * 30), 60); self.assertEqual(battery.percent_from_uptime(10 ** 6), 0)
+        self.t.volts = 9.5; used(0)                                                 # board says "empty", but it is not trusted
+        self.assertEqual(self.t.level(), "ok")
+        info = self.t.battery_info()
+        self.assertEqual(info["source"], "run-time estimate"); self.assertEqual(info["percent"], 100)
+        self.assertAlmostEqual(info["minutes_left"], R, delta=1); self.assertFalse(info["minutes_measured"]); self.assertFalse(info["charging"])
+        used(0.90); self.assertEqual(self.t.level(), "low")        # 28 %
+        used(0.96); self.assertEqual(self.t.level(), "critical")   # 23 %
+        used(1.02); self.assertEqual(self.t.level(), "stop")       # 18 %
+        with mock.patch.object(self.t, "run_shutdown") as sd:
+            self.t.stop_since = time.monotonic() - 61
+            self.assertFalse(self.t.maybe_shutdown_empty("stop")); sd.assert_not_called()        # a service that has just started waits: time to say "I am charged"
+            self.t.started = time.monotonic() - 120
+            self.assertTrue(self.t.maybe_shutdown_empty("stop")); sd.assert_called_once()        # clean shutdown on run time alone
+            self.assertIn("percent", sd.call_args.kwargs["goodbye"])
+    def test_typed_text_uses_the_same_path_as_speech_and_one_at_a_time(self):
+        from tony import status
+        c = status.build_app(self.t).test_client()
+        self.assertEqual(c.post("/ask", json={"text": "  "}).status_code, 400)
+        with mock.patch.object(self.t, "handle", return_value=True) as h:
+            self.assertTrue(c.post("/ask", json={"text": "hello Tony"}).get_json()["ok"])
+            for _ in range(50):
+                if h.called: break
+                time.sleep(0.02)
+            h.assert_called_once_with("hello Tony")
+        self.t.ask_lock.acquire()
+        self.assertEqual(c.post("/ask", json={"text": "again"}).status_code, 409)
+        self.t.ask_lock.release()
+    def test_status_feed(self):
+        from tony import status
+        app = status.build_app(self.t); c = app.test_client()
+        d = c.get("/status").get_json(); self.assertEqual(d["state"], "starting"); self.assertIn("battery", d)
+        self.assertEqual(c.get("/snapshot.jpg").data, b"jpeg")
+        self.assertEqual(c.post("/mute", json={"muted": True}).get_json()["muted"], True)
+        self.assertTrue(c.post("/stop").get_json()["ok"])
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

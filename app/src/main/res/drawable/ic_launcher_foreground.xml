@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A simple robot head inside the adaptive-icon safe zone. -->
+    <path android:fillColor="#E6EDF3" android:pathData="M34,38h40a6,6 0 0 1 6,6v26a6,6 0 0 1 -6,6H34a6,6 0 0 1 -6,-6V44a6,6 0 0 1 6,-6z" />
+    <path android:fillColor="#4FA3FF" android:pathData="M42,52m-6,0a6,6 0 1,1 12,0a6,6 0 1,1 -12,0" />
+    <path android:fillColor="#4FA3FF" android:pathData="M66,52m-6,0a6,6 0 1,1 12,0a6,6 0 1,1 -12,0" />
+    <path android:fillColor="#12263A" android:pathData="M40,64h28v4h-28z" />
+    <path android:fillColor="#E6EDF3" android:pathData="M52,28h4v10h-4z" />
+    <path android:fillColor="#FF6B6B" android:pathData="M54,26m-4,0a4,4 0 1,1 8,0a4,4 0 1,1 -8,0" />
+</vector>

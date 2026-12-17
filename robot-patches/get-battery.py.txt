@@ -1,0 +1,45 @@
+# Battery voltage for the robot's RPCServer.py (our own code, not vendor code).
+# Paste this block into /home/pi/TonyPi/RPCServer.py right after the GetRunningFunc method,
+# then run: sudo systemctl restart tonypi.service
+# Needs the existing imports there (threading, time) and the module-level `board`.
+# Described in docs/robot-interfaces.md, section "Methods the app calls that the robot does not have yet".
+
+# ---- Battery, added 2026-12-15 for the Android app (not part of the vendor code) ----
+# The expansion board sends the battery voltage in millivolts now and then. board.get_battery()
+# returns it once and then None until the next packet, and only while data reception is on.
+# A small background thread keeps the last value so GetBattery can answer at any time.
+# It never writes to the board. It switches reception on once, as the vendor demo does, if no
+# reading arrives for 15 seconds while reception is off.
+_battery_mv = None
+_battery_time = 0.0
+
+
+def _battery_reader():
+    global _battery_mv, _battery_time
+    quiet_since = time.time()
+    while True:
+        try:
+            value = board.get_battery()
+            if value:
+                _battery_mv = int(value)
+                _battery_time = time.time()
+                quiet_since = _battery_time
+            elif not board.enable_recv and time.time() - quiet_since > 15:
+                print("[battery] reception was off, switching it on")
+                board.enable_reception(True)
+                quiet_since = time.time()
+        except Exception as e:
+            print(f"[battery] reader error: {e}")
+        time.sleep(1.0)
+
+
+threading.Thread(target=_battery_reader, daemon=True).start()
+
+
+@dispatcher.add_method
+def GetBattery():
+    # (True, millivolts, 'GetBattery'), or (False, 'no reading yet', 'GetBattery').
+    if _battery_mv is None or time.time() - _battery_time > 120:
+        return (False, 'no reading yet', 'GetBattery')
+    return (True, _battery_mv, 'GetBattery')
+# ---- end battery ----

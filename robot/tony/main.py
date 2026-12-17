@@ -1,0 +1,656 @@
+"""Tony's service: wakes up, looks around, talks when spoken to, fidgets a little, and reports his health."""
+import datetime
+import os
+import random
+import re
+import statistics
+import sys
+import threading
+import time
+import requests
+from . import battery, config, gemini, history as hist, wifi
+from .brain import Brain, time_of_day, trim_words
+from .camera import Camera
+from .memory import Memory, Faces
+from .motion import Motion
+from .photos import Photos
+from .voice import Voice
+
+VERSION = "0.1.0"
+
+class Tony:
+    def __init__(self):
+        self.started = time.monotonic()
+        self.state = "starting"
+        self.memory = Memory()
+        self.motion = Motion()
+        self.getup_times = []; self.fallen = False; self.lying_since = None; self.woke = False; self.asleep = False; self.last_activity = time.monotonic(); self.shutdown_steps = []; self.shutting_down = False
+        self.voice = Voice()
+        self.camera = Camera()
+        self.photos = Photos()
+        self.wifi = wifi.Wifi()
+        self.brain = Brain(self.memory)
+        self.faces = None
+        self.publish = lambda e: None
+        self.quit = threading.Event()
+        self.last_heard = ""
+        self.last_said = ""
+        self.last_wake = 0.0
+        self.volts = None
+        self.volt_history = []
+        self.tracker = battery.Tracker()
+        self.ledger = battery.Ledger()      # run time since the last charge, kept in a file across restarts
+        try:
+            self.history = hist.History()   # samples, events and runs, kept on the robot for the app's charts
+            self.history.begin_session(self.ledger.percent())
+        except Exception as ex:
+            print("[history] off: %s" % ex, flush=True); self.history = None
+        self._clock_offset = time.time() - time.monotonic()
+        self._cpu_counters = None
+        self.ask_lock = threading.Lock()
+        self.stop_since = None
+        self.battery_notice = ""
+        self.fidget_count = 0
+        self.errors = []
+
+    # ---------- reporting ----------
+    def event(self, kind, text):
+        e = {"at": time.time(), "kind": kind, "text": text}
+        print("[%s] %s" % (kind, text), flush=True)
+        try:
+            self.memory.log(kind, text)
+        except Exception as ex:
+            print("[memory] %s" % ex, flush=True)
+        try:
+            if self.history:
+                self.history.event(kind, text)
+        except Exception as ex:
+            print("[history] %s" % ex, flush=True)
+        self.publish(e)
+
+    def snapshot(self):
+        g = gemini.STATS
+        return {
+            "version": VERSION, "state": "sleeping" if (self.asleep and self.state == "idle") else self.state, "time": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+            "uptime_s": int(time.monotonic() - self.started), "muted": self.voice.muted, "speaking": self.voice.speaking,
+            "who": self.brain.who, "last_heard": self.last_heard, "last_said": self.last_said,
+            "last_wake_s_ago": int(time.monotonic() - self.last_wake) if self.last_wake else None,
+            "battery": self.battery_info(),
+            "gemini": {"calls": g.calls, "errors": g.errors, "last_error": g.last_error,
+                       "last_error_s_ago": int(time.time() - g.last_error_at) if g.last_error_at else None, "quota_blocked": g.quota_blocked},
+            "camera_ok": (not self.asleep) and self.camera.frame() is not None, "asleep": self.asleep,
+            "faces_ready": self.faces is not None,
+            "photos_signed_in": self.photos.configured(),
+            "motion": {"last_gesture": self.motion.last_gesture, "paused_s": max(0, int(self.motion.disabled_until - time.time())),
+                       "last_error": self.motion.last_error, "legs_enabled": config.LEGS_ENABLED, "posture": self.motion.posture() if self.state != "getting up" else "getting up", "fallen": self.fallen, "fidgets": self.fidget_count},
+            "health": self.health(),
+            "shutdown": {"active": self.shutting_down, "steps": list(self.shutdown_steps)},
+        }
+
+    def health(self):
+        out = {}
+        try:
+            out["cpu_temp_c"] = round(int(open("/sys/class/thermal/thermal_zone0/temp").read()) / 1000.0, 1)
+        except Exception:
+            out["cpu_temp_c"] = None
+        try:
+            for line in open("/proc/net/wireless"):
+                if "wlan0" in line:
+                    out["wifi_dbm"] = int(float(line.split()[3]))
+        except Exception:
+            out["wifi_dbm"] = None
+        try:
+            out["load1"] = os.getloadavg()[0]
+        except Exception:
+            out["load1"] = None
+        return out
+
+    # ---------- battery ----------
+    def read_battery(self):
+        try:
+            r = requests.post(config.VENDOR_RPC, json={"jsonrpc": "2.0", "method": "GetBattery", "params": [], "id": 1},
+                              timeout=5, headers={"Connection": "close"}).json().get("result")
+            if r and r[0]:
+                v = battery.volts_from_raw(r[1])
+                if v:
+                    self.volt_history = (self.volt_history + [v])[-5:]
+                    self.volts = statistics.median(self.volt_history)
+                    if config.BATTERY_SENSOR_TRUSTED:
+                        self.tracker.add(time.monotonic(), battery.percent_exact(self.volts))
+        except Exception:
+            pass
+
+    def pct(self):
+        """Battery percent: from the board only when its sensor is trusted, otherwise the run-time estimate."""
+        if config.BATTERY_SENSOR_TRUSTED:
+            return battery.percent_exact(self.volts)
+        return self.ledger.percent()
+
+    def level(self):
+        return battery.level_from_percent(self.pct())
+
+    def pct_text(self):
+        p = self.pct()
+        return "?" if p is None else str(int(round(p)))
+
+    def battery_weight(self):
+        """How much the pack is used right now, compared with chatting (1.0)."""
+        if self.state in ("dancing", "getting up", "waking"):
+            return config.BATTERY_WEIGHT_MOVING
+        if self.state in ("idle", "starting"):
+            return config.BATTERY_WEIGHT_ASLEEP if self.asleep else config.BATTERY_WEIGHT_WAITING
+        return config.BATTERY_WEIGHT_ACTIVE
+
+    def battery_info(self):
+        pct = self.pct()
+        if config.BATTERY_SENSOR_TRUSTED:
+            minutes = self.tracker.minutes_left(time.monotonic(), pct)
+            measured, charging = self.tracker.measured, self.tracker.charging
+        else:
+            minutes = self.ledger.minutes_left()
+            measured = charging = False
+        return {"percent": None if pct is None else int(round(pct)), "minutes_left": minutes,
+                "minutes_measured": measured, "charging": charging,
+                "level": self.level(),
+                "source": "board" if config.BATTERY_SENSOR_TRUSTED else "run-time estimate",
+                "confirmed": self.ledger.confirmed, "needs_check": self.ledger.needs_check, "run_minutes": self.ledger.run_minutes(),
+                "record_saved": self.ledger.persisted,
+                "estimates": None if config.BATTERY_SENSOR_TRUSTED else self.ledger.estimates(),
+                "volts": round(self.volts, 2) if self.volts else None}   # board volts, debugging only: NOT trusted unless source is "board"
+
+    def battery_gate(self):
+        """Returns 'ok', 'low', 'critical' or 'stop' and speaks a warning the first time a level is reached."""
+        lvl = self.level()
+        if lvl != self.battery_notice and lvl in ("low", "critical", "stop"):
+            self.battery_notice = lvl
+            msg = {"low": "My battery is getting low.", "critical": "My battery is very low, so I will stay still now.",
+                   "stop": "My battery is nearly empty."}[lvl]
+            self.event("battery", "%s (%s%%)" % (lvl, self.pct_text()))
+            self.say(msg, quiet_ok=True)
+        elif lvl == "ok":
+            self.battery_notice = ""
+        return lvl
+
+    def maybe_shutdown_empty(self, lvl):
+        """Clean shutdown once the battery has stayed at or under the shutdown percent for SHUTDOWN_HOLD_SECONDS.
+        That keeps a dying pack from cutting power in the middle of a disk write (what corrupts an SD card)."""
+        now = time.monotonic()
+        if lvl != "stop" or (config.BATTERY_SENSOR_TRUSTED and self.tracker.charging):
+            self.stop_since = None
+            return False
+        if self.stop_since is None:
+            self.stop_since = now
+        if not config.SHUTDOWN_ON_EMPTY or now - self.stop_since < config.SHUTDOWN_HOLD_SECONDS:
+            return False
+        if now - self.started < config.SHUTDOWN_MIN_UPTIME_SECONDS:
+            return False
+        self.event("battery", "at %s%%, shutting down cleanly" % self.pct_text())
+        self.run_shutdown("battery at %s%%" % self.pct_text(), goodbye="My battery is at %s percent. I am going to sleep now. Please charge me." % self.pct_text())
+        return True
+
+    def shutdown_step(self, text):
+        self.shutdown_steps.append({"t": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "text": text})
+        self.event("shutdown", text)
+
+    def stop_vendor_service(self):
+        """Stop the factory services ourselves, with a short limit. Left to systemd at power-off each one that ignores the first
+        stop signal holds the shutdown for up to 90 s (tonypi.service was still answering 34 s after the power-off command on
+        2026-12-16, and joystick.service held it for 89 s on 2026-12-17). Returns a short description for the shutdown log."""
+        import subprocess
+        names = list(config.VENDOR_SERVICES)
+        def running(name):
+            r = subprocess.run(["systemctl", "is-active", name], capture_output=True, text=True, timeout=5)
+            return r.stdout.strip() in ("active", "activating", "deactivating", "reloading")
+        try:
+            for name in names:
+                subprocess.run(["sudo", "-n", "systemctl", "stop", "--no-block", name], timeout=10)
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < config.VENDOR_STOP_SECONDS:
+                if not any(running(n) for n in names):
+                    return "stopped"
+                time.sleep(0.5)
+            for name in [n for n in names if running(n)]:
+                subprocess.run(["sudo", "-n", "systemctl", "kill", "--signal=SIGKILL", name], timeout=10)
+            time.sleep(2)
+            return "stopped after a forced kill" if not any(running(n) for n in names) else "still running"
+        except Exception as e:
+            return "could not be stopped (%s)" % e
+
+    def run_shutdown(self, why="", goodbye=None):
+        """A clean power-off in visible steps. Each step is written to the log and to /status (shutdown.steps), so a
+        viewer sees what really happened instead of assuming it. The last step is the poweroff command itself; after
+        that the robot stops answering, which is the only proof of the end and is checked by the viewer, not claimed here."""
+        import subprocess
+        if self.shutting_down:
+            return
+        self.shutting_down = True; self.state = "shutting down"
+        self.shutdown_steps = []
+        self.shutdown_step("Shutdown requested" + (" (%s)" % why if why else ""))
+        try:
+            self.motion.stop(); self.shutdown_step("Motion stopped, standing still")
+        except Exception as e:
+            self.shutdown_step("Could not stop motion (%s); continuing" % e)
+        if goodbye:
+            try:
+                if self.say(goodbye, quiet_ok=True):
+                    self.shutdown_step("Said goodbye")
+                else:
+                    self.shutdown_step("Goodbye not spoken (muted or the voice service failed); continuing")
+            except Exception as e:
+                self.shutdown_step("Could not speak (%s); continuing" % e)
+        self.shutdown_step("Robot's own service: " + self.stop_vendor_service())
+        try:
+            self.memory.checkpoint(); getattr(os, "sync", lambda: None)(); self.shutdown_step("Memory and files saved to disk")
+        except Exception as e:
+            self.shutdown_step("Saving to disk reported a problem (%s)" % e)
+        try:
+            self.ledger.mark_clean(low=str(why).startswith("battery"))      # tell the next start how this run ended
+        except Exception:
+            pass
+        self.end_history("low battery, clean shutdown" if str(why).startswith("battery") else "clean shutdown")
+        self.shutdown_step("Sending the power-off command. The robot stops answering in a few seconds")
+        self.quit.set()
+        subprocess.Popen(["sudo", "-n", "systemctl", "poweroff"])
+
+    def monitor_loop(self):
+        last, n = time.monotonic(), 0
+        while not self.quit.is_set():
+            now = time.monotonic()
+            self.ledger.add(now - last, self.battery_weight()); last = now          # run time since the last charge, saved to a file every 30 s
+            self.check_clock()
+            if n % config.HISTORY_SAMPLE_SECONDS == 0:
+                self.record_sample()
+            if n % 21600 == 0:
+                self.prune_history()
+            if n % 15 == 0:
+                self.read_battery()
+                try:
+                    self.photos.clean_old()
+                except Exception:
+                    pass
+            n += 1
+            self.quit.wait(1)
+
+    # ---------- history ----------
+    def check_clock(self):
+        """The robot has no clock chip. When the network sets the time, move this run's history by the same jump."""
+        off = time.time() - time.monotonic()
+        if abs(off - self._clock_offset) > 30:
+            delta = off - self._clock_offset
+            self._clock_offset = off
+            try:
+                if self.history:
+                    self.history.shift_session(delta)
+                self.event("clock", "the clock moved by %d seconds (set by the network); history times corrected" % int(delta))
+            except Exception as ex:
+                print("[history] %s" % ex, flush=True)
+
+    def record_sample(self):
+        if not self.history:
+            return
+        try:
+            sysv, self._cpu_counters = hist.read_system(self._cpu_counters)
+            h = self.health()
+            g = gemini.STATS
+            failed = ""
+            try:
+                ls = self.wifi.last_steps
+                failed = ls["failed"] if ls else ""
+            except Exception:
+                pass
+            info = self.battery_info()
+            self.history.sample(pct=info["percent"], run_min=round(self.ledger.run_seconds / 60.0, 1) if hasattr(self.ledger, "run_seconds") else None,
+                                minutes_left=info["minutes_left"], cpu_pct=sysv["cpu_pct"], load1=sysv["load1"], temp_c=h.get("cpu_temp_c"),
+                                mem_pct=sysv["mem_pct"], disk_free_mb=sysv["disk_free_mb"], wifi_dbm=h.get("wifi_dbm"), wifi_failed=failed,
+                                state=self.state, gemini_calls=g.calls, gemini_errors=g.errors)
+        except Exception as ex:
+            print("[history] sample failed: %s" % ex, flush=True)
+
+    def mark(self, kind, text):
+        """A note only for the history (a chart marker), not for the chat or the log."""
+        try:
+            if self.history:
+                self.history.event(kind, text)
+        except Exception:
+            pass
+
+    def prune_history(self):
+        try:
+            if self.history:
+                self.history.prune()
+        except Exception as ex:
+            print("[history] prune failed: %s" % ex, flush=True)
+
+    def end_history(self, reason):
+        try:
+            if self.history:
+                self.history.end_session(reason, self.pct())
+        except Exception:
+            pass
+
+    # ---------- speaking ----------
+    def say(self, text, quiet_ok=False):
+        text = trim_words(text)
+        if not text:
+            return
+        self.last_said = text
+        self.event("said", text if not self.voice.muted else "(muted) " + text)
+        prev, self.state = self.state, "speaking"
+        try:
+            return self.voice.speak(text)
+        finally:
+            self.state = prev
+
+    def emergency_stop(self, why):
+        self.event("stop", why)
+        self.voice.shut_up()
+        self.motion.stop()
+
+    # ---------- people ----------
+    def identify(self):
+        if not self.faces:
+            return
+        frame = self.camera.frame()
+        for _ in range(30):                         # just woken: the camera needs a moment for its first picture
+            if frame is not None:
+                break
+            time.sleep(0.1); frame = self.camera.frame()
+        if frame is None:
+            return
+        try:
+            name, score = self.faces.identify(frame)
+        except Exception as e:
+            self.event("error", "face check failed: %s" % e)
+            return
+        if name:
+            if self.brain.who != name:
+                self.event("see", "recognised %s (%.2f)" % (name, score))
+            self.brain.who = name
+
+    def enrol_face(self, name):
+        if not self.faces:
+            return False, "my face recognition is not ready"
+        frames = []
+        for _ in range(8):
+            f = self.camera.frame()
+            if f is not None:
+                frames.append(f)
+            time.sleep(0.4)
+        return self.faces.enrol(name, frames)
+
+    # ---------- sleep ----------
+    def go_to_sleep(self):
+        self.asleep = True
+        self.event("sleep", "quiet for %d s: camera off, no fidgets; the wake word wakes me" % int(config.SLEEP_AFTER_SECONDS))
+        try:
+            self.camera.stop()
+        except Exception as e:
+            self.event("error", "could not turn the camera off: %s" % e)
+
+    def wake_from_sleep(self):
+        """Camera back on, and the quiet timer restarted. Safe to call when already awake."""
+        self.last_activity = time.monotonic()
+        if not self.asleep:
+            return
+        self.asleep = False
+        self.event("sleep", "waking up: camera on")
+        try:
+            self.camera.start()
+        except Exception as e:
+            self.event("error", "could not turn the camera on: %s" % e)
+
+    # ---------- getting up ----------
+    def try_get_up(self, why):
+        """One guarded attempt. Limited to GETUP_MAX_ATTEMPTS per GETUP_WINDOW_SECONDS so it can never loop."""
+        now = time.monotonic()
+        self.getup_times = [t for t in self.getup_times if now - t < config.GETUP_WINDOW_SECONDS]
+        if len(self.getup_times) >= config.GETUP_MAX_ATTEMPTS:
+            if not self.fallen:
+                self.fallen = True
+                self.event("error", "fallen and out of get-up attempts; waiting for help")
+                self.say("I have fallen and I could not get up. Could someone help me, please?", quiet_ok=True)
+            return False
+        posture = self.motion.steady_posture(1.5)
+        if posture in ("upright",):
+            self.fallen = False
+            return True
+        if posture == "other":
+            # moving (carried, held) or not clearly lying: never a fall, never a get-up, and no call for help
+            self.event("getup", "%s: not lying still, so not trying to get up" % why)
+            return False
+        if posture != "front" and posture != "back":
+            if not self.fallen:
+                self.fallen = True
+                self.event("error", "lying on my side, which I cannot get up from; waiting for help")
+                self.say("I am lying on my side. Could someone help me, please?", quiet_ok=True)
+            return False
+        self.getup_times.append(now)
+        self.state = "getting up"
+        self.event("getup", "%s: lying %s, getting up" % (why, "face down" if posture == "front" else "on my back"))
+        self.voice.shut_up()
+        ok = False
+        try:
+            ok = self.motion.get_up(posture)
+        except Exception as e:
+            self.event("error", "get-up failed: %s" % e)
+        self.state = "idle"
+        self.fallen = not ok
+        self.event("getup", "standing again" if ok else "get-up did not work (%s)" % self.motion.last_error)
+        return ok
+
+    def watch_for_fall(self):
+        """Called about once a second from the main loop. Lying down steadily for GETUP_LYING_SECONDS counts as fallen."""
+        p = self.motion.posture()
+        if p in ("front", "back", "side"):
+            if self.lying_since is None:
+                self.lying_since = time.monotonic()
+            elif time.monotonic() - self.lying_since >= config.GETUP_LYING_SECONDS and config.AUTO_GET_UP:
+                self.lying_since = None
+                self.say("Oops. I have fallen. Getting up.", quiet_ok=True)
+                if self.try_get_up("fall detected") and not self.woke:
+                    self.wake_up()          # the power-on get-up needed a retry: still say hello once he is standing
+        else:
+            self.lying_since = None
+            if p == "upright":
+                self.fallen = False
+
+    # ---------- the day ----------
+    def wake_up(self):
+        self.woke = True; self.last_activity = time.monotonic()
+        self.state = "waking"
+        self.event("state", "waking up")
+        seen = []
+        try:
+            self.motion.neutral()
+            time.sleep(1.5)
+            self.motion.calibrate_rest()
+            self.motion.look_around(during=lambda: seen.append(self.camera.jpeg()))
+        except Exception as e:
+            self.event("error", "wake-up movement failed: %s" % e)
+        time.sleep(0.5)
+        self.identify()
+        seen.append(self.camera.jpeg())                      # and one straight ahead
+        frames = [f for f in seen if f]
+        dance = None
+        if config.DANCE_ENABLED:
+            def dance_job():
+                try:
+                    self.event("state", "happy dance")
+                    self.motion.happy_dance(self.pct())
+                except Exception as e:
+                    self.event("error", "dance failed: %s" % e)
+            dance = threading.Thread(target=dance_job, daemon=True); dance.start()       # he dances while he talks
+            self.state = "dancing"
+        who = self.brain.who
+        ask = ("You have just woken up on a desk at work, and you are dancing a happy little dance right now. You looked left, right and ahead; "
+               "the pictures are in that order. Say one short, cheerful and a little cheeky remark about something you noticed around you, "
+               "with a spark of wit. One sentence, at most 15 words.")
+        if who:
+            ask += " Start by greeting %s by first name." % who.split()[0]
+        else:
+            ask += " Start with a short good-%s greeting, and do not use anyone's name." % time_of_day()
+        try:
+            line = trim_words(gemini.chat(self.brain.system_prompt(), [("user", ask)], image_jpeg=frames or None), config.WAKE_UP_MAX_WORDS)
+        except gemini.GeminiError:
+            line = "Good %s! I am awake and ready." % time_of_day()
+        self.say(line or "Good %s! I am awake and ready." % time_of_day())
+        if dance is not None:
+            dance.join(timeout=25)
+        if self.ledger.needs_check:
+            self.event("battery", "last run ended low or without a clean stop; asking if he was charged")
+            self.say("My battery was low when I last slept. Did you charge me? Please say: I am charged.", quiet_ok=True)
+        self.last_wake = time.monotonic()
+        self.state = "idle"
+
+    def converse(self):
+        self.wake_from_sleep()
+        self.state = "listening"
+        self.last_wake = time.monotonic()
+        self.event("wake", "wake word heard")
+        self.voice.chime()
+        # Start listening at once. Face recognition takes seconds, and doing it first made Tony deaf to the first words.
+        threading.Thread(target=self.identify, daemon=True).start()
+        self.brain.reset()
+        first = True
+        while not self.quit.is_set():
+            self.state = "listening"
+            # the first turn: be quick to give up (someone set off the wake word by accident); follow-ups: stay open longer
+            text = self.voice.listen(None if first else config.CONVERSATION_FOLLOWUP_SECONDS)
+            first = False
+            if not text:
+                info = self.voice.last_info
+                if info.get("result") == "no speech started":
+                    self.event("listen", "Quiet, so I closed the conversation. Say the wake word to start again.")
+                else:
+                    self.event("listen", "I did not catch anything (%s; loudest %s, needs %s)"
+                               % (info.get("result", "?"), info.get("loudest", "?"), info.get("threshold", "?")))
+                break
+            self.last_heard = text
+            self.event("heard", text)
+            self.state = "thinking"
+            if not self.handle(text):
+                break
+        self.state = "idle"
+
+    def handle(self, text):
+        """One thing Iwan said. Returns False when the conversation is over."""
+        self.wake_from_sleep()
+        kind, arg = self.brain.classify(text)
+        if kind == "stop":
+            self.emergency_stop("said stop"); self.say("Okay, I am still."); return False
+        if kind == "quiet":
+            self.say("Okay, I will be quiet. Say, you can talk, when you want me back."); self.voice.muted = True; return False
+        if kind == "charged":
+            self.ledger.charged(); self.battery_notice = ""
+            self.event("battery", "charge confirmed by voice; run time since charge set to 0")
+            self.say("Thank you! I feel full of energy."); return True
+        if kind == "talk":
+            self.voice.muted = False; self.say("I am back!"); return True
+        if kind == "bye":
+            self.say("Anytime."); return False
+        if kind == "photo":
+            j = self.camera.jpeg()
+            if not j:
+                self.say("My camera is not giving me a picture right now."); return True
+            path, uploaded = self.photos.take_and_back_up(j, "Photo taken by E2")
+            self.event("photo", ("uploaded " if uploaded else "saved on the robot ") + os.path.basename(path))
+            self.say("Got it!" if uploaded else "I took it, but I am not signed in to Google Photos yet, so it is only on me."); return True
+        if kind == "name":
+            canon = self.memory.canonical(arg)
+            if canon:
+                self.brain.who = canon
+                self.say("Hello %s!" % canon.split()[0])
+            else:
+                self.brain.who = None
+                self.say("Nice to meet you, %s. I only remember Iwan for now, so I will not keep your face or your name." % arg.split()[0])
+            return True
+        if kind == "enrol":
+            if not self.brain.who or not self.memory.may_remember(self.brain.who):
+                self.say("Tell me who you are first. I only remember Iwan for now."); return True
+            self.say("Hold still and look at me.")
+            ok, why = self.enrol_face(self.brain.who)
+            self.say("Now I will know you by sight." if ok else "That did not work: %s." % why); return True
+        if kind == "remember":
+            if self.brain.who and self.memory.may_remember(self.brain.who):
+                self.memory.add_fact(self.brain.who, arg)
+                self.say("I will remember that.")
+            else:
+                self.say("I only keep notes for Iwan. Tell me who you are first.")
+            return True
+        image = self.camera.jpeg() if kind == "see" else None
+        if kind == "see":
+            self.identify()
+        try:
+            reply = self.brain.reply(text, image_jpeg=image)
+        except gemini.GeminiError as e:
+            self.event("error", "Gemini: %s" % e)
+            self.say("Sorry, I could not think of an answer just now."); return True
+        self.say(reply)
+        return True
+
+    def run(self):
+        self.camera.start()
+        try:
+            self.faces = Faces(self.memory)
+        except Exception as e:
+            self.event("error", "face recognition off: %s" % e)
+        threading.Thread(target=self.monitor_loop, daemon=True).start()
+        wifi.Watch(self, self.wifi).start()
+        from .status import serve
+        threading.Thread(target=serve, args=(self,), daemon=True).start()
+        time.sleep(3)
+        self.read_battery()
+        if self.level() in ("critical", "stop"):
+            self.event("battery", "too low to wake up (%s%%)" % self.pct_text())
+        else:
+            # Powered on lying down (fell over, or put down on its back): get up first, then wake up.
+            standing = True
+            if config.AUTO_GET_UP and self.motion.steady_posture(2.0) in ("front", "back", "side"):
+                standing = self.try_get_up("at power-on")
+            if standing:
+                self.wake_up()
+        next_fidget = time.monotonic() + random.uniform(config.FIDGET_MIN_SECONDS, config.FIDGET_MAX_SECONDS)
+        while not self.quit.is_set():
+            lvl = self.battery_gate()
+            self.watch_for_fall()
+            if self.maybe_shutdown_empty(lvl):
+                break
+            if (config.SLEEP_ENABLED and not self.asleep and self.state == "idle"
+                    and time.monotonic() - self.last_activity > config.SLEEP_AFTER_SECONDS):
+                self.go_to_sleep()
+            if self.voice.wait_for_wake(1.0):
+                self.converse()
+                next_fidget = time.monotonic() + random.uniform(config.FIDGET_MIN_SECONDS, config.FIDGET_MAX_SECONDS)
+            elif time.monotonic() >= next_fidget and not self.asleep:
+                if lvl in ("ok", "low", "unknown"):
+                    try:
+                        if self.motion.fidget():
+                            self.fidget_count += 1
+                    except Exception as e:
+                        self.event("error", "fidget failed: %s" % e)
+                        self.motion.stop()
+                next_fidget = time.monotonic() + random.uniform(config.FIDGET_MIN_SECONDS, config.FIDGET_MAX_SECONDS)
+
+def main():
+    import signal
+    t = Tony()
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))        # a normal stop (systemctl stop or restart) must reach the finally below
+    try:
+        t.run()
+    except (KeyboardInterrupt, SystemExit):
+        pass
+    finally:
+        t.quit.set()
+        try:
+            if not t.shutting_down:
+                t.ledger.mark_clean(low=False)
+                t.end_history("E2 stopped (service stop or restart)")
+        except Exception:
+            pass
+        try:
+            t.motion.stop()
+        except Exception:
+            pass
+
+if __name__ == "__main__":
+    main()

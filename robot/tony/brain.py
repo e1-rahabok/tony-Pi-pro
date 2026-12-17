@@ -1,0 +1,84 @@
+"""Tony's mind: the character, what he remembers, and what to do with what he hears."""
+import datetime
+import re
+from . import config, gemini
+
+RE_STOP = re.compile(r"^\W*(stop|halt|freeze)\b", re.I)
+RE_QUIET = re.compile(r"\b(be quiet|quiet|mute|shush|hush)\b", re.I)
+RE_TALK = re.compile(r"\b(you can talk|talk again|unmute|speak again|you can speak)\b", re.I)
+RE_PHOTO = re.compile(r"\b(take (a )?(photo|picture|pic|selfie)|snap (a )?(photo|picture))\b", re.I)
+RE_REMEMBER = re.compile(r"\bremember (that )?(.+)", re.I)
+RE_NAME = re.compile(r"\b(?:my name is|i am|i'm|this is)\s+([A-Za-z][A-Za-z ]{1,30})", re.I)
+RE_ENROL = re.compile(r"\b(remember (my|this) face|learn my face)\b", re.I)
+RE_SEE = re.compile(r"\b(what (do|can) you see|look at|describe|what is (this|that)|who is (this|that)|can you see|what.s (this|that|in front))\b", re.I)
+RE_CHARGED = re.compile(r"\b(i(?:'ve| have| just)? (?:charged|plugged)(?: you| in)?|i'?m charged|i am charged|(?:the )?battery (?:is|was) (?:now )?(?:full|fully charged|charged)|you(?:'re| are) (?:now )?(?:fully )?charged|fully charged)\b", re.I)
+RE_BYE = re.compile(r"^\W*(thanks|thank you|that.s all|goodbye|bye)\b", re.I)
+
+def time_of_day(now=None):
+    h = (now or datetime.datetime.now()).hour
+    return "morning" if 5 <= h < 12 else "afternoon" if 12 <= h < 18 else "evening" if 18 <= h < 22 else "late night"
+
+def trim_words(text, limit=config.MAX_REPLY_WORDS):
+    text = re.sub(r"[*_#`>~]+", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    words = text.split(" ")
+    if len(words) <= limit:
+        return text
+    cut = " ".join(words[:limit])
+    m = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[:m + 1] if m > 20 else cut.rstrip(",;:") + "."
+
+class Brain:
+    def __init__(self, memory, character_text=None):
+        self.memory = memory
+        self.character = character_text if character_text is not None else open(config.CHARACTER_FILE, encoding="utf-8").read()
+        self.history = []                     # (role, text), newest last
+        self.who = None                       # name of the person Tony currently believes is in front of him
+
+    def system_prompt(self, now=None):
+        parts = [self.character.strip(), "It is the %s." % time_of_day(now)]
+        if self.who:
+            parts.append("The person talking to you is %s." % self.who)
+        facts = self.memory.facts(self.who) if self.who else []
+        if facts:
+            parts.append("Things you remember: " + "; ".join(f for _, f in facts))
+        return "\n".join(parts)
+
+    def reset(self):
+        self.history = []
+
+    def classify(self, text):
+        """Returns (kind, payload). Kinds: stop, charged, quiet, talk, photo, remember, enrol, name, see, bye, chat."""
+        t = text.strip()
+        if RE_STOP.match(t):
+            return "stop", None
+        if RE_CHARGED.search(t) and not re.search(r"\b(not|n't|never|when|if|should)\b", t, re.I):
+            return "charged", None
+        if RE_TALK.search(t):
+            return "talk", None
+        if RE_QUIET.search(t):
+            return "quiet", None
+        if RE_PHOTO.search(t):
+            return "photo", None
+        if RE_ENROL.search(t):
+            return "enrol", None
+        m = RE_REMEMBER.search(t)
+        if m and not RE_ENROL.search(t):
+            return "remember", m.group(2).strip().rstrip(".")
+        m = RE_NAME.search(t)
+        if m and len(m.group(1).split()) <= 3 and not re.search(r"\b(fine|good|ok|okay|tired|ready|here|back|sorry)\b", m.group(1), re.I):
+            return "name", m.group(1).strip()
+        if RE_SEE.search(t):
+            return "see", None
+        if RE_BYE.match(t):
+            return "bye", None
+        return "chat", None
+
+    def reply(self, text, image_jpeg=None, now=None):
+        self.history.append(("user", text))
+        self.history = self.history[-8:]
+        out = gemini.chat(self.system_prompt(now), self.history, image_jpeg=image_jpeg)
+        out = trim_words(out)
+        if out:
+            self.history.append(("model", out))
+        return out

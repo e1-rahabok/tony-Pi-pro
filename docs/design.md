@@ -1,0 +1,167 @@
+# How E2 and the app are designed
+
+This page describes how the system works. For the reasons behind the goal, read [guide chapter 0](guide/00-goal-and-changes.md). For the words used here, see the [glossary](glossary.md).
+
+## The goal
+
+E2 is a real robot. You switch it on and it acts by itself. It gets up, looks around, says something short and funny, and starts to listen. It needs no phone, no controller and no person.
+
+The robot is a small humanoid with a Raspberry Pi 5. It is a co-presenter that sits beside its owner at work. It stays on one spot, about 5 cm from where it started. It moves like a relaxed child. It does not walk away.
+
+The Android app is **optional**. It is a dashboard for watching and for fixing problems. The robot has no screen and no command line, so the app is the way to see what it sees, hears and does.
+
+## The parts
+
+```mermaid
+flowchart LR
+    subgraph Robot["Robot (Raspberry Pi 5)"]
+        V["Factory software<br/>tonypi.service<br/>servos, camera, actions"]
+        E["E2 service<br/>tony.service<br/>wake-up, voice, memory,<br/>motion, battery, Wi-Fi"]
+        M["Voice module<br/>microphone, speaker,<br/>wake word"]
+        E -->|"local calls"| V
+        M --> E
+    end
+    G["Google Gemini<br/>listening, thinking,<br/>speaking, seeing"]
+    P["Google Photos<br/>E2's own account"]
+    A["Android app<br/>(optional dashboard)"]
+    E <-->|internet| G
+    E -->|"add photos only"| P
+    A <-->|"Wi-Fi, port 9040<br/>and the factory ports"| E
+```
+
+- The **factory software** moves the servos and opens the camera. We do not change it, and we do not copy its code into this repository.
+- The **E2 service** is our own Python program ([`robot/tony/`](../robot/tony/)). It starts at power-on and does everything the robot does by itself.
+- The **app** only reads from E2, and sends a few commands (stop, mute, wake, get up, shut down, type a message, Wi-Fi settings).
+
+## What E2 does, from power-on
+
+```mermaid
+stateDiagram-v2
+    [*] --> starting
+    starting --> getting_up: lies down
+    starting --> greeting: standing
+    getting_up --> greeting
+    greeting: greeting (looks, dances, speaks)
+    greeting --> waiting
+    waiting --> listening: wake word
+    listening --> thinking
+    thinking --> speaking
+    speaking --> listening: follow-up within 30 s
+    speaking --> waiting: quiet for 30 s
+    waiting --> asleep: quiet for 3 min
+    asleep --> waiting: wake word, typed message or app button
+    waiting --> shutting_down: battery at 20 % or Shutdown pressed
+    shutting_down --> [*]
+```
+
+1. **Starts alone.** `tony.service` starts at boot.
+2. **Gets up.** E2 reads the tilt sensor. If the robot lies on its front or back, it runs the factory get-up action for that side. It tries at most 3 times in 10 minutes, and only when the robot lies still. It never tries while you carry the robot.
+3. **Looks around.** It turns its head left, right and ahead and takes a picture each time.
+4. **Greets.** At the same time it does a short dance and speaks. The dance uses the factory actions wave, squat, stand and twist, then four single steps (forward, back, left, right), with the head swaying throughout. It says one short line about what it saw. It greets you by name if it knows your face.
+5. **Waits and listens.** The voice module hears the wake word "Hello Hiwonder". E2 records what you say, sends it to Gemini, and speaks the answer. For 30 seconds after an answer you can speak again without the wake word.
+6. **Sleeps.** After 3 quiet minutes the camera goes off and the fidgets stop. The robot keeps standing. The wake word, a typed message or the app's Wake button wakes it.
+7. **Shuts down in steps.** See "Battery" below.
+
+## Rules E2 follows
+
+### Speaking
+
+- He speaks at wake-up, after the wake word, and when asked. He does not interrupt.
+- His character is a cheerful, cheeky three-year-old with the knowledge of a grown-up. He tells clever jokes, answers the question first, and never mocks people. The text is in [`robot/tony/character.txt`](../robot/tony/character.txt), so you can change it without changing code.
+- The word "stop" or "be quiet" ends a conversation. Mute silences the voice until you unmute.
+- Only the factory module's own wake word is possible. The module cannot learn a second one without different firmware.
+
+### Moving
+
+- In place only. The head moves a little. Arms and legs stay off unless you switch them on.
+- Every movement is limited again inside the robot code, and a tilt stops it.
+- **No action ever loops.** The repeat count is never `0`, because a looping action keeps going if the connection drops.
+- One factory step moves the robot about 2.5 cm. The wake-up dance moves it a few centimetres at most.
+
+### Battery
+
+- The factory battery number is wrong (see [issues](issues.md), B1), so E2 does not use it. It counts the minutes he has **run since the last charge** and saves that count in a file, so a restart does not reset it.
+- Only a person resets it. Say "I am charged", tap **Charged** in the app, or type the voltage from the robot's display (**Set voltage**).
+- It is shown as a percentage, with "~" because it is an estimate. The pack runs down at different speeds, so each minute is counted by what E2 is doing: asleep 0.25, waiting 0.7, chatting and watching 1.0, moving (dancing, getting up) 1.7. One full pack is 60 minutes of chatting. The asleep weight is measured from display readings taken while E2 slept (about 20 % an hour). The other three are guesses until they are measured. They can be changed with `TONY_BATTERY_WEIGHT_*`.
+- Because no single time is right, E2 reports four "time left" figures: if he only slept, only waited, only chatted, or only moved a lot. The app shows them in the Health view and on the health panel.
+- Giving the display voltage corrects the estimate. Read the display while he sleeps or waits. With the motors working the voltage sags and reads low, and the app's voltage curve is for a resting pack.
+- At about 30 % he says so once. At 25 % he stops moving and fidgeting. At 20 % he says goodbye and shuts down. Each shutdown step is logged: motion stopped, goodbye said, factory services stopped, files saved, power-off command sent.
+- After a flat or unclean end, he asks at the next start if you charged him.
+
+### Power loss
+
+The pack can run flat or the switch can be flipped at any time. So:
+
+- A deploy copies the new code to a new folder, flushes it to disk, and swaps folders in one step. The robot always has a complete program.
+- The memory database runs in WAL mode with full sync. Photos are written to a temporary file, flushed, then renamed.
+- E2 never updates the operating system.
+
+### Network
+
+- The robot keeps many saved networks. NetworkManager joins the highest in range: **home** (100), **phone hotspot** (50), **other places** (10).
+- E2 checks five steps: seen, joined, address given, gateway reached, internet reached. A failed step is named once in the log and in the app.
+- If a step stays failed for 40 seconds, E2 asks Linux to join again. At most once a minute and 3 times in 10 minutes.
+- With no usable Wi-Fi for 150 seconds and no network cable, E2 makes its own network, `E2-xxxx`, and says its name aloud.
+- "Internet reached" failing alone is only reported. A hotel may need a web-page login, and joining again would not help.
+
+### History
+
+- E2 keeps its own history in one file on the robot (`history.db`), so runs without a phone are recorded too.
+- Once a minute it saves the battery, CPU use and heat, memory, free disk, Wi-Fi signal and the Gemini counts. It also saves every line it hears and says, and the start and end of each run with how it ended.
+- Samples are kept 30 days, then become one summary per day. Chat and events are kept 90 days.
+- The file holds conversations. It stays on the robot and is never put in the repository. **Delete the history** in the app, or `POST /history/clear`, removes it.
+- A clock jump moves the current run's rows instead of breaking the charts.
+
+### Privacy and accounts
+
+- E2 has its own Google account. It uploads photos with a token that can only add pictures. Your own account and library are never touched.
+- Faces are recognised on the robot. No photo is sent to Gemini to find out who someone is.
+- No password, key or token is stored in this repository. The Gemini key lives only on the robot.
+
+## The app
+
+### Screens
+
+| Screen | What it shows |
+|---|---|
+| **Connect** | A full-screen photo of the robot with panels on top. It scans for E2 every 12 seconds and says when it was detected. It also shows how the last session ended. |
+| **Dashboard** | Three parts: the live camera (small, 4:3), a health panel (battery in % and minutes, state, Wi-Fi, CPU heat, Gemini calls, camera), and the Gemini chat with what E2 heard and said. A box lets you type to E2. |
+| **Wi-Fi** | The five steps with a tick, cross or dot. The network in use. Saved networks with a kind (home, phone hotspot, other). Nearby networks, and a form to add one. |
+| **Health** | Opens when you tap the health panel. Six sections: Battery, CPU and memory, Wi-Fi, Services, Gemini and Runs. Charts for this run, 24 hours, 7 days or 30 days, with touch to read a value. The Battery section shows the drain per hour and the time left for four kinds of use (asleep, idle, chatting, moving a lot). The Services section lists the factory software, E2, the network and clock services and the sound server, and names the other services that run. Runs lists earlier runs with how each ended and its chat. The app keeps a saved copy, so you can read it when E2 is off ("Saved health and history" on the Connect screen). |
+| **Power** | Shutdown and restart, each behind a confirm screen. The app shows E2's real shutdown steps one by one. |
+
+### Safety
+
+- A large **Stop** is always on screen.
+- The app stops and unloads a factory mode when the connection is lost, when the app leaves the screen, or when **every** display is off. Folding the phone turns one display off and the other on, so one display going off does not stop anything.
+- While a factory mode is loaded, the app sends `Heartbeat` every 2 to 3 seconds. The robot unloads the mode if the heartbeat stops. This does not stop an action that is already running, which is why actions never loop.
+- The factory modes (chat, scene, action, tracking) are behind **Developer modes**. They refuse to start while E2 runs, because E2 already does their job.
+- The app never says "off" because it sent a command. It says "should be off" only after the robot has stayed silent for 8 seconds. It says the shutdown did not happen if the robot still answers after 2.5 minutes.
+- A real shutdown can only be started again by the power switch. The app says so.
+- Ports on the robot have no password. This is accepted for a home network.
+
+### Built for a foldable
+
+The app is made for one phone, the Honor Magic V3. It does not lock the orientation and it is resizable.
+
+| State | Layout |
+|---|---|
+| Folded (outer screen) | One column. Camera and health side by side, chat below. |
+| Unfolded (inner screen) | Camera and health on the left, chat on the right. |
+| Half-folded | The two panes split at the hinge. Nothing sits across the crease. |
+| Short landscape window | All three parts across. |
+
+The connection, the video and any loaded mode live in a component that outlives the screen. A fold or a rotation does not drop them.
+
+### Phone networking
+
+- The robot's own hotspot has no internet, and Android may switch away from it. The app binds its traffic to the Wi-Fi network where it found the robot.
+- Android 17 needs the **local network** permission (`ACCESS_LOCAL_NETWORK`). The app asks for it at start.
+- Discovery is a UDP broadcast to port 9027. If it fails, you can type the robot's address.
+
+## Limits
+
+- One robot, one user, English only.
+- The app is installed from a file (sideloaded). It is not in a store.
+- E2 needs the internet for Gemini and for Photos.
+- The robot's Wi-Fi chip is Wi-Fi 5. It cannot join a Wi-Fi 7 or 6 GHz-only network (see [issues](issues.md), O10).

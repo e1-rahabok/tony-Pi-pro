@@ -1,0 +1,185 @@
+"""Settings. Everything adjustable lives here or in the environment, never in the logic."""
+import os
+
+DATA_DIR = os.environ.get("TONY_DATA", "/home/pi/tony_data")
+CHARACTER_FILE = os.environ.get("TONY_CHARACTER", os.path.join(os.path.dirname(__file__), "character.txt"))
+VENDOR_RPC = os.environ.get("TONY_RPC", "http://127.0.0.1:9030/")
+STATUS_PORT = int(os.environ.get("TONY_STATUS_PORT", "9040"))
+
+# Gemini
+TEXT_MODEL = os.environ.get("TONY_TEXT_MODEL", "gemini-3.5-flash-lite")   # language, vision and speech recognition
+TTS_MODEL = os.environ.get("TONY_TTS_MODEL", "gemini-3.1-flash-tts-preview")
+TTS_VOICE = os.environ.get("TONY_TTS_VOICE", "Kore")
+TTS_GAIN = float(os.environ.get("GEMINI_TTS_GAIN", "0.275"))              # was 0.25; owner asked for about 10 % louder on 2026-12-16
+TTS_RATE = 24000
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+# Listening (same defaults as the vendor-side adapter that already works)
+ASR_THRESHOLD = float(os.environ.get("ASR_SILENCE_THRESHOLD", "0.02"))
+ASR_SILENCE_SECONDS = float(os.environ.get("ASR_SILENCE_DURATION", "1.6"))   # a pause this long ends your turn; longer than normal on purpose, he does not cut in
+ASR_MAX_WAIT = 8.0
+# After the wake word the conversation stays open: follow-up questions need no wake word. He waits this long for the
+# next thing you say (listening locally; nothing goes to Gemini until speech starts) before closing the conversation.
+CONVERSATION_FOLLOWUP_SECONDS = float(os.environ.get("TONY_FOLLOWUP_SECONDS", "30"))
+# 2026-12-16: after the wake chime E2 used to "hear" the tail of his own chime, close the recording after a second of
+# silence, get nothing from Gemini and end the conversation before the owner had spoken. So: ignore the first moments
+# after the stream opens, and treat anything with less than this much loud audio as a click or an echo, not speech.
+ASR_SETTLE_SECONDS = 0.15
+ASR_PREROLL_SECONDS = 0.5        # audio kept from before the trigger, so the first word is not lost
+ASR_THRESHOLD_MAX = 0.06         # the trigger follows the room noise (floor x factor) but never rises above this
+ASR_FLOOR_FACTOR = 1.8
+ASR_MAX_BOOST = 8.0              # quiet recordings are boosted up to this factor before recognition
+ASR_MIN_VOICED_SECONDS = 0.4
+ASR_MAX_RECORD = 15.0
+ASR_RATE = 16000
+WAKE_PORT = "/dev/ttyUSB0"
+AUDIO_DEVICE = os.environ.get("ASR_INPUT_DEVICE") or None
+
+# Manners
+MAX_REPLY_WORDS = 45                 # short answers are faster, cheaper and fit a co-presenter
+FOLLOW_UP_SECONDS = 8.0              # keep listening this long after a reply
+
+# Movement: in place only. Real limits are enforced again on the robot (robot-patches/tony-motion.py.txt).
+FIDGET_MIN_SECONDS = 20
+FIDGET_MAX_SECONDS = 60
+ARMS_ENABLED = os.environ.get("TONY_ARMS", "0") == "1"   # off until the owner has watched the head moves and approved arms
+LEGS_ENABLED = os.environ.get("TONY_LEGS", "0") == "1"   # off until calibrated against the IMU
+TILT_ABORT_FRACTION = 0.20           # leave and stay still if gravity direction shifts more than this
+
+# People: Tony only remembers the people listed here (owner's decision P4).
+MAY_REMEMBER = [n.strip() for n in os.environ.get("TONY_MAY_REMEMBER", "Iwan Rahabok").split(",") if n.strip()]
+FACE_MATCH = 0.363                   # SFace cosine similarity, the OpenCV default
+MODELS_DIR = os.path.join(DATA_DIR, "models")
+
+# Photos (phase 4): token file made by tools/google_signin.py, kept off the repo
+PHOTOS_TOKEN = os.environ.get("TONY_PHOTOS_TOKEN", os.path.join(DATA_DIR, "google_token.json"))
+PHOTO_KEEP_HOURS = 24
+
+# Battery: the board's number is raw units, 3045 per volt (calibrated against the display, see docs/issues.md, B1)
+BATTERY_RAW_PER_VOLT = float(os.environ.get("TONY_BATTERY_RAW_PER_VOLT", "3045"))
+# Levels are in percent (the voltage-to-percent curve is in battery.py).
+BATTERY_LOW_PERCENT = 30             # say so once, keep going
+BATTERY_CRITICAL_PERCENT = 25        # stop moving and fidgeting, say so once
+BATTERY_SHUTDOWN_PERCENT = 20        # say goodbye and shut down cleanly (owner's rule, 2026-12-16)
+
+# Sleep. After this long without a wake word, a typed message or a get-up, E2 turns the camera off and stops fidgeting
+# (he keeps standing: letting go of the servos would drop him). "Hello Hiwonder", a typed message or the app's Wake
+# button wakes him and turns the camera back on, about 1 to 2 seconds. TONY_SLEEP=0 turns sleeping off.
+SLEEP_ENABLED = os.environ.get("TONY_SLEEP", "1") != "0"
+SLEEP_AFTER_SECONDS = float(os.environ.get("TONY_SLEEP_AFTER_SECONDS", "180"))
+
+# Getting up. At power-on, and again if E2 finds himself lying down, he runs the robot's own get-up routine
+# (stand_up_front / stand_up_back, chosen from the tilt sensor) once, then checks he is standing. He never loops:
+# at most GETUP_MAX_ATTEMPTS tries in GETUP_WINDOW_SECONDS, then he says so and waits for help. Turn off with TONY_AUTO_GETUP=0.
+AUTO_GET_UP = os.environ.get("TONY_AUTO_GETUP", "1") != "0"
+GETUP_MAX_ATTEMPTS = 3
+GETUP_WINDOW_SECONDS = 600
+GETUP_LYING_SECONDS = 5          # lying this long, steadily, counts as fallen (not a bump or being carried)
+GETUP_STILL_SPREAD_G = 0.08      # a fallen robot lies still; one being carried or held keeps moving, and must NOT try to get up
+GETUP_SETTLE_SECONDS = 25        # how long to wait for the routine to finish and E2 to be upright
+
+# A shutdown needs the level to stay at or under the shutdown percent for this long, so a servo's brief voltage sag
+# cannot trigger it, and never in the first minute after boot. Turn it off with TONY_SHUTDOWN_ON_EMPTY=0.
+SHUTDOWN_ON_EMPTY = os.environ.get("TONY_SHUTDOWN_ON_EMPTY", "1") != "0"
+SHUTDOWN_HOLD_SECONDS = 60
+SHUTDOWN_MIN_UPTIME_SECONDS = 60
+
+# Time left is measured from the real drop over the last minutes. Until there is enough data it falls back to this
+# guess: minutes for a full pack to run down to the shutdown level, at Tony's normal use. Replace it with a measured number.
+BATTERY_NOMINAL_MINUTES = float(os.environ.get("TONY_BATTERY_NOMINAL_MINUTES", "120"))
+# 2026-12-16: the board's number did NOT follow the pack (it read 38323 = "12.59 V" while the robot's display
+# showed 10.4 V and the pack was nearly flat). Until the real source is found, the percent is a run-time estimate that
+# assumes the pack was full at switch-on: 100 % at boot, down to BATTERY_SHUTDOWN_PERCENT after RUN_SHUTDOWN_MINUTES.
+# Default 60 minutes: Hiwonder lists the pack as 11.1 V 2000 mAh and the runtime as "about 60 minutes". One run on 2026-12-16
+# lasted 153 minutes from boot to a display reading of 10.4 V, but the pack's charge at switch-on was never measured, so
+# that is not proof of a full-charge run time. Raise TONY_RUN_SHUTDOWN_MINUTES only after a measured run (full charge, display
+# read at boot and at the end).
+# Set TONY_BATTERY_SENSOR_TRUSTED=1 only after the board's number has been shown to follow the display.
+BATTERY_SENSOR_TRUSTED = os.environ.get("TONY_BATTERY_SENSOR_TRUSTED", "0") == "1"
+RUN_SHUTDOWN_MINUTES = float(os.environ.get("TONY_RUN_SHUTDOWN_MINUTES", "60"))
+BATTERY_RATE_WINDOW_MINUTES = 20
+BATTERY_RATE_MIN_MINUTES = 6
+BATTERY_RATE_MIN_DROP = 1.5          # percentage points
+
+WAKE_UP_MAX_WORDS = 18             # the wake-up greeting is one short line (owner, 2026-12-16)
+
+# At shutdown, how long to give the vendor service to stop before it is killed (systemd alone waits up to 90 s).
+VENDOR_STOP_SECONDS = float(os.environ.get("TONY_VENDOR_STOP_SECONDS", "10"))
+# Factory services that ignore the normal stop signal, so systemd waits 90 s for each at power-off (seen in the log of 2026-12-17:
+# joystick.service held the shutdown for 89 s, tonypi.service did the same the day before). E2 stops them himself, with a short limit.
+VENDOR_SERVICES = [s.strip() for s in os.environ.get("TONY_VENDOR_SERVICES", "tonypi.service,joystick.service").split(",") if s.strip()]
+
+
+# Happy dance at wake-up (2026-12-17). Off until the length of one step has been measured on the real robot with a ruler.
+# TONY_DANCE=1 turns it on. TONY_STEP_CM gives the measured distance of ONE run of each walking action, for example
+# "forward=2.5,back=2.5,left=2.0,right=2.0". The dance refuses to start without all four numbers, and it plans its steps so that
+# E2 never ends up further than DANCE_RADIUS_CM from where he started (5 cm each way = a 10 cm square).
+DANCE_ENABLED = os.environ.get("TONY_DANCE", "0") == "1"
+DANCE_STEPS = int(os.environ.get("TONY_DANCE_STEPS", "2"))                   # steps per direction, reduced to fit the radius
+DANCE_RADIUS_CM = float(os.environ.get("TONY_DANCE_RADIUS_CM", "5"))
+DANCE_MAX_DRIFT_CM = 2.5                                                      # where he must end up, from where he started
+DANCE_MIN_BATTERY = 35                                                        # no dancing on a low battery
+DANCE_STEP_PAUSE_SECONDS = float(os.environ.get("TONY_DANCE_PAUSE", "2.5"))   # wait after each step action, then check the tilt
+
+
+def _parse_cm(text):
+    out = {}
+    for part in (text or "").split(","):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            try:
+                out[k.strip()] = float(v)
+            except ValueError:
+                pass
+    return out
+
+
+STEP_CM = _parse_cm(os.environ.get("TONY_STEP_CM", ""))
+# The robot's own walking actions, run ONE time each (never repeated). Numbers are the vendor's names for them.
+def _parse_moves(text):
+    """'wave=3.6,squat=1.4' -> [('wave', 3.6), ('squat', 1.4)]. Bad pieces are skipped."""
+    out = []
+    for part in (text or "").split(","):
+        if "=" in part:
+            name, sec = part.split("=", 1)
+            try:
+                if name.strip() and 0.3 <= float(sec) <= 6.0:
+                    out.append((name.strip(), float(sec)))
+            except ValueError:
+                pass
+    return out
+# The robot's OWN full-body action files (Hiwonder made them; each ends back in the stand pose), played one at a time, each ONCE.
+# The number is how long the action runs, in seconds, plus a small margin: the robot ignores a new action while one is still running.
+# The files were checked on 2026-12-17: wave 3.1 s, squat 1.0 s (one frame, needs stand_slow after it), stand_slow 1.0 s, twist 3.4 s.
+DANCE_MOVES = _parse_moves(os.environ.get("TONY_DANCE_MOVES", "wave=3.6,squat=1.4,stand_slow=1.4,twist=3.9"))
+DANCE_ACTIONS = {"forward": "1", "back": "2", "left": "3", "right": "4"}
+for _pair in os.environ.get("TONY_DANCE_ACTIONS", "").split(","):
+    if "=" in _pair:
+        _k, _v = _pair.split("=", 1)
+        DANCE_ACTIONS[_k.strip()] = _v.strip()
+
+# Venue Wi-Fi (see wifi.py). If no Wi-Fi network is connected for this long, E2 makes his own network so the owner can set him up.
+WIFI_HOTSPOT_ENABLED = os.environ.get("TONY_WIFI_HOTSPOT", "1") == "1"
+WIFI_FALLBACK_SECONDS = int(os.environ.get("TONY_WIFI_FALLBACK_SECONDS", "150"))
+WIFI_IFACE = os.environ.get("TONY_WIFI_IFACE", "wlan0")
+WIFI_PROBE_SECONDS = int(os.environ.get("TONY_WIFI_PROBE_SECONDS", "15"))       # how often the gateway and internet checks run
+WIFI_REPAIR_AFTER_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_AFTER", "40"))   # a failed step must last this long before E2 joins again
+WIFI_REPAIR_GAP_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_GAP", "60"))       # at most one re-join per minute...
+WIFI_REPAIR_MAX = int(os.environ.get("TONY_WIFI_REPAIR_MAX", "3"))                 # ...and at most this many in ten minutes
+WIFI_PRIORITY = {"home": 100, "phone": 50, "other": 10}                              # NetworkManager autoconnect-priority per kind
+WIFI_NMCLI = os.environ.get("TONY_NMCLI", "sudo -n nmcli").split()
+
+# History: one small SQLite file on the robot (see docs/design.md, History).
+HISTORY_DB = os.environ.get("TONY_HISTORY_DB", os.path.join(DATA_DIR, "history.db"))
+HISTORY_SAMPLE_SECONDS = int(os.environ.get("TONY_HISTORY_SAMPLE_SECONDS", "60"))
+HISTORY_DETAIL_DAYS = int(os.environ.get("TONY_HISTORY_DETAIL_DAYS", "30"))     # one row a minute is kept this long, then it becomes a daily summary
+HISTORY_CHAT_DAYS = int(os.environ.get("TONY_HISTORY_CHAT_DAYS", "90"))         # what E2 heard and said, and other events
+
+# Battery use depends on what the robot is doing. The run-time count adds each second times a weight, so a minute asleep
+# costs less than a minute of chatting, and a minute of dancing costs more. 1.0 is chatting with the camera on, the case the
+# RUN_SHUTDOWN_MINUTES figure is for. The asleep weight comes from display readings taken while E2 slept (the display fell
+# from 12.1 V to about 11.85 V in 40 minutes, about 20 % an hour). The other three are guesses until they are measured.
+BATTERY_WEIGHT_ASLEEP = float(os.environ.get("TONY_BATTERY_WEIGHT_ASLEEP", "0.25"))
+BATTERY_WEIGHT_WAITING = float(os.environ.get("TONY_BATTERY_WEIGHT_WAITING", "0.7"))
+BATTERY_WEIGHT_ACTIVE = float(os.environ.get("TONY_BATTERY_WEIGHT_ACTIVE", "1.0"))
+BATTERY_WEIGHT_MOVING = float(os.environ.get("TONY_BATTERY_WEIGHT_MOVING", "1.7"))

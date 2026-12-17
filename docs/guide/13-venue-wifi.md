@@ -1,0 +1,111 @@
+# 13. Wi-Fi at different places
+
+A robot like this travels. It lives at home, goes to an office and goes to a hotel. Each place has its own Wi-Fi. This chapter explains how E2 handles that.
+
+**Status:** the saved networks, the order and the watchdog's reporting run on the real robot. The repair, the hotspot fallback and the phone-hotspot join are tested on a laptop with a pretend `nmcli`, and have not run on a real failure. See [what is not tested yet](#what-is-not-tested-yet).
+
+## The problem we found
+
+The robot's factory software has a service called `wifi.service`. At **every boot** it does this:
+
+1. It deletes **all** saved Wi-Fi networks.
+2. It joins the one network written in its own config file.
+
+So the robot can only remember one network. A second network is gone at the next power-on. On a mesh router the forced re-join can also fail, and the robot can sit **joined, with no address given**. The full story is in [the Wi-Fi investigation](../wifi-investigation.md).
+
+## The five steps
+
+When Wi-Fi fails, the useful question is **which step** failed. E2 and the app check these five steps in order:
+
+```mermaid
+flowchart LR
+    A[1. Seen<br/>the network is in the scan] --> B[2. Joined<br/>the radio is linked]
+    B --> C[3. Address given<br/>an IPv4 address]
+    C --> D[4. Gateway reached<br/>the router answers]
+    D --> E[5. Internet reached<br/>a public server answers]
+```
+
+The app's Wi-Fi screen shows each step with a tick, a cross or a dot (not checked yet), and one line that names the first step that failed. The same words are in the [glossary](../glossary.md).
+
+## The order of networks
+
+Each saved network has a **kind**. The kind sets which one the robot prefers when more than one is in range:
+
+| Kind | Priority | Use it for |
+|---|---|---|
+| Home | 100 | Your home Wi-Fi |
+| Phone hotspot | 50 | The hotspot of the phone that has the app |
+| Other | 10 | A hotel, an office, any other place |
+
+In this guide and in the test robot, `Home_Wifi_Name` stands for your own home network. The real names and passwords are not in this repository. They are stored on the robot, in NetworkManager's root-only files.
+
+In the app, a chip on each saved network shows its kind. Tap the chip to change it. When you add a network, the app asks for its kind.
+
+## What E2 does when the link breaks
+
+```mermaid
+flowchart TD
+    A[A step fails] --> B[E2 names the failed step once in the log and the app]
+    B --> C{Still failing<br/>after 40 s?}
+    C -- no --> Z[Nothing more to do]
+    C -- yes --> D[Join again: at most once a minute, 3 times in 10 minutes]
+    D --> E{Still no usable Wi-Fi<br/>after 150 s,<br/>and no cable?}
+    E -- no --> Z
+    E -- yes --> F[E2 makes its own network: E2-xxxx]
+```
+
+- **Only "internet reached" fails:** E2 only reports it. A new join would not help.
+- **A network cable is plugged in:** E2 never starts the hotspot.
+- **No address:** a missing IPv4 address counts as a failed join (`ipv4.may-fail no`, 20-second limit), so NetworkManager also tries again on its own.
+
+Four rules keep the robot reachable:
+
+1. **We only add networks.** We never delete the one in use, and never delete the last saved one.
+2. **Switching has a way back.** If the new network does not work in about 45 seconds, E2 goes back to the old one.
+3. **The password is never shown or logged.** It goes straight to NetworkManager, which keeps it in a file only the root user can read. The app does not store it either.
+4. **A short drop does not start the hotspot.** E2 waits 150 seconds first.
+
+## Step 1: turn off the factory service (once)
+
+This step lets the robot keep many networks. It is **opt-in**. Run the deploy script with one more option:
+
+```bash
+bash tools/deploy_tony.sh --host pi@<robot-ip> --disable-vendor-wifi
+```
+
+The script turns the service off **only if** the robot already has a saved Wi-Fi network. If it has none, the script does nothing and says so, because a robot with no saved network could come back with no Wi-Fi at all.
+
+To undo it: `ssh pi@<robot-ip> sudo systemctl enable wifi.service`
+
+## Step 2: add networks (in the app)
+
+Do this **before** you travel, while the robot is on your home Wi-Fi.
+
+1. Open the app and open control to E2.
+2. Tap **Wi-Fi** in the header.
+3. Under **Nearby networks**, tap a network. If it is not listed (for example the hotel network, which you cannot see at home), ask the venue for its name and password.
+4. Type the password and choose the kind. Tap **Save**. The robot saves it but stays on the old network.
+5. At the venue, tap **Use** next to it. E2 may disappear from the app for up to 30 seconds, and comes back on the new network.
+
+A **phone hotspot** is the simplest venue network. Turn on the hotspot on your phone, save its name and password once with the kind **Phone hotspot**, and the robot joins it anywhere when no home network is in range. The robot uses your phone's mobile data. On the phone, set the hotspot to stay on with no timeout, and allow 2.4 GHz if the phone offers a choice.
+
+## Step 3: at a new place with no saved network
+
+1. Switch the robot on. If it finds no saved network for 150 seconds and no cable is plugged in, it says: "I cannot find a Wi-Fi I know. Join my network, E2 xxxx, to set me up."
+2. On your phone, open the Wi-Fi settings and join **E2-xxxx**. The password is shown on the app's Wi-Fi screen (write it down at home, before you go). It is made once, with 10 letters and numbers.
+3. Open the app. If it does not find E2, tap **Enter address** and type `10.42.0.1`.
+4. Open **Wi-Fi**, add the venue network, tap **Use**.
+
+## What does not work
+
+- **Hotel Wi-Fi with a web login page.** A page that asks for a room number or a click is called a captive portal. The robot cannot open a web page, so the app has no screen for it. Use a phone hotspot, or a small travel router that you log in to once.
+- **Company Wi-Fi with its own certificate or login (WPA-Enterprise).** The app only takes a network name and a password.
+- **No internet.** Without a working network E2 still stands and moves, but he cannot talk. Gemini needs internet.
+- **The ports have no password.** On a public network, anyone could try to control the robot. Prefer the robot's hotspot or your phone hotspot at venues.
+- **Wi-Fi 6 and 7 names.** The robot's Wi-Fi chip is Wi-Fi 5. Save the plain 2.4 or 5 GHz name of your home network, not a Wi-Fi 7 name.
+
+## What is not tested yet
+
+- The watchdog runs on the real robot, but its repair and hotspot fallback have not run on a real failure. They are tested against a pretend `nmcli` on a laptop (the Wi-Fi tests in `robot/tests/test_tony.py`).
+- Joining a phone hotspot has not been tested on the robot.
+- One reboot with `wifi.service` turned off brought the robot back on its home Wi-Fi by itself. One boot proves little, because the old failures came and went. Keep a network cable ready as a way back in when you test.

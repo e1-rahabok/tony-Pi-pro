@@ -1,0 +1,53 @@
+# Power control for the robot's RPCServer.py (our own code, not vendor code).
+# Paste this block into /home/pi/TonyPi/RPCServer.py right after the GetRunningFunc method,
+# then run: sudo systemctl restart tonypi.service
+# Needs the existing imports there (threading, time, subprocess, AGC) and the UnloadFunc method.
+# Described in docs/robot-interfaces.md, section "Power control".
+
+# ---- Power control, added 2026-12-15 for the Android app (not part of the vendor code) ----
+# Shutdown("CONFIRM") halts the Raspberry Pi cleanly. Reboot("CONFIRM") restarts it.
+# Both need the exact word CONFIRM so a stray call cannot power the robot off.
+# Optional second argument dry_run=True reports what would happen and does nothing.
+# Before the command runs: any looping action is stopped and any running mode is unloaded.
+# No servo movement is started here. Note: a halted robot is not powered off; the battery
+# stays connected until the power switch is flipped, and the Pi cannot be restarted remotely.
+_power_lock = threading.Lock()
+
+def _power_action(kind, confirm, dry_run):
+    name = 'Shutdown' if kind == 'shutdown' else 'Reboot'
+    if confirm != 'CONFIRM':
+        return (False, 'refused: first argument must be the word CONFIRM', name)
+    cmd = ['sudo', '-n', 'shutdown', '-h' if kind == 'shutdown' else '-r', 'now']
+    if dry_run:
+        return (True, 'dry run, would run: ' + ' '.join(cmd), name)
+    if not _power_lock.acquire(False):
+        return (False, 'already in progress', name)
+
+    def worker():
+        try:
+            time.sleep(1.0)  # let this reply reach the app first
+            try:
+                AGC.stopActionGroup()
+            except Exception as e:
+                print('[Power] stopActionGroup failed:', e)
+            try:
+                UnloadFunc()
+            except Exception as e:
+                print('[Power] UnloadFunc failed:', e)
+            time.sleep(1.0)
+            print('[Power] running:', ' '.join(cmd))
+            subprocess.Popen(cmd)
+        except Exception as e:
+            print('[Power] failed:', e)
+            _power_lock.release()
+
+    threading.Thread(target=worker, daemon=True).start()
+    return (True, 'robot will %s in about 2 seconds' % ('shut down' if kind == 'shutdown' else 'reboot'), name)
+
+@dispatcher.add_method
+def Shutdown(confirm='', dry_run=False):
+    return _power_action('shutdown', confirm, dry_run)
+
+@dispatcher.add_method
+def Reboot(confirm='', dry_run=False):
+    return _power_action('reboot', confirm, dry_run)

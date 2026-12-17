@@ -1,0 +1,134 @@
+# Security: what is exposed, and what we did and did not check
+
+This is a hobby project. We tried not to leak secrets. Nobody independent has reviewed it. **Read the code before you run it, and use the robot only on a network you trust.**
+
+This page does not say the code is safe. We cannot prove there is no mistake or hidden fault in it, and we cannot promise that nobody can get in. It lists what is open, why, and what you can do about it.
+
+## What is open
+
+### The robot's ports have no password
+
+| Port | What it is | Whose software |
+|---|---|---|
+| 9030 (TCP) | Control: movement, servos, power, modes | Factory (Hiwonder) |
+| 8080 (TCP) | Camera video | Factory |
+| 9027 (UDP) | Discovery: "who is a TonyPi?" | Factory |
+| 9040 (TCP) | E2's status feed and commands | Ours |
+| 22 (TCP) | SSH | Raspberry Pi OS |
+
+Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no login and no encryption: the traffic is plain HTTP and JSON. We did not add a password to the factory ports. We did not add one to ours. The owner accepted this for a home network.
+
+**It is not safe on a hotel, office or conference network,** where other people share the Wi-Fi.
+
+### What anyone on the same network can read
+
+- The camera picture, live (`:8080`, `:9040/video`, `:9040/snapshot.jpg`).
+- What E2 heard and said (`/status`, `/transcript`) and the saved chat of earlier runs (`/sessions/<id>/chat`).
+- E2's own hotspot name **and password**. `GET /wifi` returns them. The app uses this to show them to you.
+- The names of the saved Wi-Fi networks. Passwords of saved networks are never sent back.
+- Battery, CPU, Wi-Fi signal, which services run, and the Gemini counts.
+
+### What anyone on the same network can do
+
+- Send **shutdown or restart** (`POST /shutdown`, or the power commands on port 9030). Powering the robot off from a distance cannot be undone from here.
+- Make it **move**: the factory action commands and servo commands work without a login. E2's own commands check the robot's state first (a tilt stops movement, a low battery refuses the dance), but the factory ones do not. Anyone could also send a repeat count of `0`, which the factory software treats as "loop for ever".
+- **Stop** it, **mute** it, **wake** it, or type to it (`POST /ask`) as if you had spoken.
+- **Change the network.** They can add a Wi-Fi network, switch the robot to it, or forget one. A robot moved to somebody else's network is out of reach of you.
+- Tell E2 the battery was **charged** or give a voltage. A false "charged" can let the pack run flat.
+- **Delete the saved history** (`POST /history/clear`).
+
+### What leaves the robot
+
+- **Speech and camera pictures go to Google** (Gemini) over HTTPS, to be understood. Read Google's terms for the API you use.
+- **Photos you ask for go to E2's own Google Photos account.** The sign-in token can only add pictures. It cannot read the library.
+- We know of no other place our code sends data. We did not check what the factory software sends.
+
+### Other ports the robot listens on
+
+The robot's own list of open TCP ports is 22, 631, 5900, 7788, 8080, 9026, 9030 and 9040. Besides the ones above:
+
+- **631** is the printing service (CUPS). A robot has no use for it.
+- **5900** is a remote desktop (VNC). We did not check whether it asks for a password.
+- **7788** and **9026** belong to factory software. We did not find out what they do.
+
+The app's Health view lists the services that run on the robot (Services), so you can see what else is there. See also [issues.md](issues.md), M16.
+
+## Where the secrets are
+
+None of these is in this repository. Your home Wi-Fi name is private too. Examples in the code and the guide use a made-up name, `Home_Wifi_Name`. The real name lives only in the robot's NetworkManager files.
+
+| Secret | Where it is | Who can read it |
+|---|---|---|
+| Gemini key | `/etc/tonypi/gemini.env` on the robot | root. systemd loads it into E2's environment, so a program running as `pi` can read it from there |
+| Saved Wi-Fi names and passwords, and hotspot passwords | NetworkManager's files, `/etc/NetworkManager/system-connections/` | root |
+| E2's own hotspot password | `hotspot_password` in E2's data folder | the `pi` user (mode 600) |
+| Google Photos token | `google_token.json` in E2's data folder | the `pi` user (mode 600). It is copied over SSH by the deploy script, once |
+| Chat history, last recording | `history.db`, `tony.db`, `last_listen.wav` in E2's data folder | the `pi` user. The history file holds conversations and is never committed |
+
+On the robot, the `pi` user has `sudo` with no password (the factory default). **Anyone who can log in as `pi` owns the robot.**
+
+## What stays out of the repository
+
+This repository is public. Anything committed can be read by anyone, and git keeps it even after the file changes. These rules cover code, tests, documents, screenshots and commit messages.
+
+| Keep out | Use instead | Why |
+|---|---|---|
+| Keys, tokens and passwords | Nothing. They stay on the robot (see above) | They give access |
+| The names of your Wi-Fi networks and your phone's hotspot | `Home_Wifi_Name`, `Phone_Hotspot` | A network name can be looked up on public maps of Wi-Fi networks, and so can show where you live |
+| Real IP addresses of the robot, phone, laptop or router | `192.168.1.x`, or `10.42.0.1` for the robot's own hotspot | A private address is low risk alone. It still shows how your network is laid out, and a reader never needs it |
+| MAC addresses and the robot's serial number | Made-up values | They identify one device |
+| E2's Google address and your other accounts | Nothing | They invite phishing and sign-in attempts. The commit author line is the only place the owner's email appears |
+| Photos from the robot's camera, recordings, chat history, names of people E2 met | The pretend robot's fake data | They show your home and the people in it |
+| Folder names that hold your user name | `<you>` | They name you |
+| Screenshots | Pictures from the pretend robot, or cover the private part | A text check cannot read a picture. Look at each one |
+
+**How the rules are kept**
+
+- `tools/check_private.sh` looks for home IP addresses, MAC addresses, other email addresses, key shapes and user folders. It also looks for your own private words, which you list in `.private-words`, one per line. That file is ignored by git, so those words never reach the repository.
+- `bash tools/check_private.sh --install` makes git run the check on every commit on your computer. `bash tools/check_private.sh --all` checks every tracked file.
+- The check reads text. It does not read pictures, and it cannot know a private word that is not in your list.
+
+**What the rules do not undo.** Once a detail has been pushed, other people can copy it. A fork, a clone or a cached page keeps its copy, even if the history is later rewritten. GitHub may also keep old commits reachable by their number for a time. So treat a name or address that was ever pushed as known, and change a real secret instead of only hiding it.
+
+## SSH and deploys
+
+- The deploy script (`tools/deploy_tony.sh`) logs in as `pi` with a key, never a password.
+- It copies the code to a new folder, checks that it compiles, and swaps it in with one step. The old copy stays.
+- It writes to E2's own folder, installs one systemd unit file, and, only if you ask with a flag, turns off the factory Wi-Fi service. It does not touch the factory software or update the operating system.
+- It makes E2's data folder readable by `pi` only.
+- It needs `sudo` on the robot for the unit file.
+
+## What we checked
+
+- The code is open. You can read all of it.
+- Before we pushed, we searched our own commits for keys, tokens and passwords, and for the history file. We found none.
+- The robot's tests use fake keys and a fake network. No real secret is in a test.
+- Every route the ports accept is listed in [robot-interfaces.md](robot-interfaces.md), so you can see what they allow.
+
+This is not a security audit.
+
+## What we did not do
+
+- No independent review.
+- No penetration test.
+- No check of the factory software for faults. It is Hiwonder's. We changed it only with small patches, kept as text in `robot-patches/`. We cannot say that code is free of holes.
+- No test of the Raspberry Pi OS, of SSH settings, or of what an attacker on the same Wi-Fi could really reach.
+- We did not test how the robot behaves under a flood of requests.
+- We cannot prove that none of the software we use (Python packages, the app's libraries, Gemini's client) has a fault.
+
+## What you should do
+
+1. **Run the robot only on a network you trust, or one that only you use.** In a public place, use your own phone's hotspot, or a small travel router of your own.
+2. **Never forward the robot's ports to the internet.**
+3. **Change the factory passwords.** Change the `pi` password. Use an SSH key and turn off password login if you can.
+4. **Never put a key, a token or a Wi-Fi password into the repository.** The `.gitignore` covers the usual file names, but it is only a net.
+5. **Read the code and the deploy script before you run them.** This is good practice for anyone's code, including ours.
+6. Remember the camera and the microphone are in the room. Tell people nearby. Do not use the robot where recording is not allowed.
+7. **Report a problem** on the project's issue page: <https://github.com/e1-rahabok/tony-Pi-pro/issues>. Please do not post a working exploit or a real secret there. Say what you found and how to reproduce it in general terms.
+
+## Ideas we have not built
+
+- A shared secret for E2's port 9040 (a header the app sends).
+- Turning off `GET /wifi` returning the hotspot password, or showing it only on the robot's own screen.
+- Putting the history in an encrypted file.
+- A way to turn the factory ports off when the robot is on a network you do not own.

@@ -1,0 +1,137 @@
+# Testing
+
+This robot has servos, a battery and a network link. A bug can make it fall, run flat or fall off the network. So we test the parts that can do harm, and we test them without a robot first.
+
+There are three layers:
+
+1. **Automated tests.** They run on a laptop in under a minute and need no robot.
+2. **A pretend robot.** It lets you try the app with nothing to break.
+3. **A manual plan** for the real robot, with you standing beside it.
+
+## 1. Automated tests
+
+### E2's program (Python): 149 tests
+
+```
+python robot/tests/test_tony.py
+```
+
+Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of the robot, the voice, the camera, Gemini and `nmcli`, so nothing moves and nothing goes on the network.
+
+| Group | Tests | What it protects |
+|---|---|---|
+| Battery, Ledger, Battery wiring | 18 | The run-time count is saved, a restart does not reset it, a time jump is not counted, only a person resets it, a flat end makes E2 ask if you charged, the display voltage sets the estimate, a damaged file never crashes |
+| Battery weights | 5 | A minute asleep counts less than a minute of chatting and a minute of dancing counts more, each state picks its weight, and the status carries the four "time left" figures |
+| Shutdown | 5 | Steps are logged in order, the factory service is stopped first, power-off comes last, "goodbye" is only logged if it was spoken, a second request does nothing |
+| Vendor stop, Vendor services | 3 | A factory service that ignores the stop signal is killed after a time limit |
+| Clock step | 1 | A jump of the wall clock cannot cause a false 0 % or a shutdown |
+| Motion | 8 | The head-only session never commands the arms or legs, a tilt stops movement, stop returns to neutral |
+| Posture and get-up, Get-up flow | 10 | The right get-up for front and back, never for the side, never while carried, at most 3 tries, a fall must last before it counts |
+| Dance | 17 | The steps stay inside the radius, every action runs once and never loops, each action gets its full time, a tilt or a stop ends it, it refuses on a low battery |
+| Sleep | 3 | The camera turns off and on, and a wake word, a typed message or the app wakes it |
+| Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 34 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a cable prevents the hotspot, "internet reached" failing alone is never repaired |
+| History, History wiring | 21 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
+| Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |
+| Flow | 15 | A whole conversation, muting, "stop", battery warnings, the 20 % shutdown, no shutdown while charging, typed text, the status feed |
+
+### The app's logic (Kotlin): 65 tests
+
+```
+./gradlew :core:test
+```
+
+These test the `core` module, which has no Android code.
+
+| File | Tests | What it protects |
+|---|---|---|
+| `JsonRpcClientTest` | 7 | Requests to the robot and its three reply shapes |
+| `ModeControllerTest` | 7 | The heartbeat, Stop, and unloading a mode when the link is lost |
+| `BatteryTest`, `TonyBatteryApiTest` | 13 | The voltage-to-percent curve, smoothing, and the battery buttons' requests |
+| `TonyStatusTest`, `TonyWifiTest` | 15 | Reading the status feed and the Wi-Fi report, including robots that send fewer fields |
+| `TonyHistoryTest` | 12 | Reading charts, runs, chat and services (also with broken points), exact lowest and highest value, the drain slope (only after the last typed voltage), the time to 20 %, gaps in a line, axis limits, and the request paths |
+| `DiscoveryTest`, `MjpegTest`, `FriendlyTimeTest` | 10 | Finding the robot, cutting the video into frames, and words like "today 8:12 am" |
+
+### Not tested automatically
+
+- **The app's screens.** There are no automated screen tests. Check them by hand with the pretend robot (below).
+- **Anything that needs the real robot:** the servos, the microphone in a noisy room, the real camera, Gemini, and the Wi-Fi mesh. See part 3.
+
+## 2. The pretend robot
+
+Two scripts in [`tools/`](../tools/) answer like a robot and move nothing. [Guide chapter 6](guide/06-run-without-a-robot.md) shows how to use them with the app.
+
+| Script | Pretends to be | Notes |
+|---|---|---|
+| `fake_robot.py` | The factory software (ports 9027, 9030, 8080) | Discovery, JSON-RPC, video, power methods |
+| `fake_e2.py` | E2's status feed (port 9040) | Status, chat, Wi-Fi, battery, shutdown steps. Start it with `FAKE_WIFI_FAIL=address_given` (or `gateway_reached`, `internet_reached`) to see a failing Wi-Fi step in the app. |
+
+## 3. Manual plan on the real robot
+
+Rules for every test: the robot is on a table or the floor with free space around it, and you stand beside it. Anything that moves the robot more than the wake-up dance is done with the robot on its stand first, feet off the ground.
+
+Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows what E2 heard, said and decided.
+
+### A. Power-on (no phone)
+
+| # | Do this | Pass if |
+|---|---|---|
+| A1 | Lay the robot on its back. Switch it on. | After about 90 seconds it stands up by itself. |
+| A2 | Repeat face down. | It stands up. |
+| A3 | Watch the wake-up. | It looks left and right, dances a little and says one short line, at the same time. |
+| A4 | Say "Hello Hiwonder" and wait for the beep. Then ask "What do you see?" | It answers by voice. |
+| A5 | Speak again within 30 seconds, with no wake word. | It answers again. |
+| A6 | Stay quiet for 3 minutes. | The camera goes off. The wake word wakes it. |
+
+### B. App
+
+| # | Do this | Pass if |
+|---|---|---|
+| B1 | Open the app on the same Wi-Fi. | The connect screen says "detected" within about 12 seconds. |
+| B2 | Press **Connect to E2**. | The dashboard shows live video, the battery in % and minutes, and the chat. |
+| B3 | Speak to E2. | A "heard" bubble shows your words. |
+| B4 | Type a message. | The keyboard stays open. E2 answers. |
+| B5 | Press **Stop**. | E2 stops speaking at once. |
+| B6 | Fold and unfold the phone. | Nothing drops. The layout changes. |
+| B7 | Tap the health panel. Open each section and each time range. | Six sections open. The Battery chart falls over a run and shows the 30 % and 20 % lines. Touching a chart shows a value and a time. |
+| B8 | Let E2 run for 30 minutes, then open **Runs**. | The run is listed with its battery at the start and the end. Tapping it shows the chat. |
+| B9 | Switch E2 off. On the Connect screen tap **Saved health and history**. | The charts and runs show, with "E2 is not answering. This is a saved copy". |
+| B10 | Restart E2 (`sudo systemctl restart tony.service`). | The history is still there, and the new run starts a new line in Runs. |
+| B7 | Lock the phone. | The app stops any factory mode. |
+
+### C. Safety
+
+| # | Do this | Pass if |
+|---|---|---|
+| C1 | Carry the robot a short way. | It does not try to get up while you carry it. |
+| C2 | Open **Developer modes**, start one, switch the robot off. | The app shows the connection is lost within about 12 seconds. |
+| C3 | Press **Power** then **Cancel**. | A confirm screen appears and nothing is sent. |
+
+### D. Battery
+
+| # | Do this | Pass if |
+|---|---|---|
+| D1 | Read the voltage on the robot's display. In the app tap **Set voltage** and type it. | The percentage changes to match. |
+| D2 | Restart E2 (`sudo systemctl restart tony.service`). | The percentage does not jump back to 100 %. |
+| D3 | Say "I am charged". | The estimate goes to 100 % and E2 says thanks. |
+
+### E. Shutdown (be present)
+
+| # | Do this | Pass if |
+|---|---|---|
+| E1 | **Power**, **Shut down**, confirm. | The app lists the steps one by one, then says "should be off" only after the robot stops answering. The lights go out. |
+| E2 | Switch on again and read the log of the last boot (`journalctl -b -1`). | It ends with the services stopped, and no file-system recovery lines in this boot. |
+
+### F. Wi-Fi
+
+| # | Do this | Pass if |
+|---|---|---|
+| F1 | Open the app's Wi-Fi screen. | All five steps show a tick. |
+| F2 | Unplug the network cable, reboot, and wait 2 minutes. | The robot joined the home network by itself. Gemini still answers. |
+| F3 | Turn on your phone hotspot, then switch the home router off. | The robot joins the hotspot within a few minutes. |
+| F4 | With no known network and no cable, wait about 3 minutes. | The robot makes its own `E2-xxxx` network and says its name. |
+
+## Known gaps
+
+- The last boot's shutdown log has not been read since the factory-service fix. In two timed runs the robot stopped answering 23 and 6 seconds after the command.
+- Sleep mode was seen on the real robot. The follow-up window and the venue Wi-Fi flow are tested on a laptop and not checked on the real robot over a full day.
+- The half-folded layouts and the arms are not tested.

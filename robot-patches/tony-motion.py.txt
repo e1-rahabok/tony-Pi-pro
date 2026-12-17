@@ -1,0 +1,105 @@
+# ---- Tony motion, added 2026-12-16 for the Tony service (our own code, not vendor code) ----
+# Insert into /home/pi/TonyPi/RPCServer.py after the GetBattery block. All limits live HERE, so a
+# bug in the Tony service cannot command a large or fast movement.
+#
+# Joint map, read from the vendor's own "stand" and "wave" action groups (bus servo ids):
+#   right leg 1-5, right arm 6-8, left leg 9-13, left arm 14-16. Head: PWM servos 1 (pitch), 2 (yaw).
+# Bus servos run 0-1000 (about 4.2 units per degree). PWM servos run 500-2500 (about 11 units per degree).
+_TONY_STAND = {1: 500, 2: 390, 3: 500, 4: 600, 5: 500, 6: 575, 7: 800, 8: 725,
+               9: 500, 10: 610, 11: 500, 12: 400, 13: 500, 14: 425, 15: 200, 16: 275}
+_TONY_ARMS = (6, 7, 8, 14, 15, 16)
+_TONY_LEGS = (1, 2, 3, 4, 5, 9, 10, 11, 12, 13)
+_TONY_MAX_DELTA = {'arm': 140, 'leg': 14}          # servo units either side of the stand pose
+_TONY_HEAD_CENTER = 1500
+_TONY_HEAD_MAX = {1: 150, 2: 250}                   # pitch, yaw
+_TONY_HOLD_SECONDS = 15.0                           # off the stand pose this long with no command: return
+_tony_lock = threading.Lock()
+_tony_last_cmd = 0.0
+_tony_body_off = False      # an arm or leg servo is off its stand value
+_tony_head_off = False      # the head is off centre
+
+def _tony_clamp(v, lim):
+    return max(-lim, min(lim, v))
+
+def _tony_go_neutral(ms=800, body=True, head=True):
+    """Return to the stand pose. A head-only move only ever resets the head: body servos are touched only
+    when something actually moved them, because their real positions are not known to this code."""
+    global _tony_body_off, _tony_head_off
+    if body:
+        ctl.board.bus_servo_set_position(ms / 1000.0, [[i, p] for i, p in _TONY_STAND.items()])
+        _tony_body_off = False
+    if head:
+        ctl.set_pwm_servo_pulse(1, _TONY_HEAD_CENTER, ms)
+        ctl.set_pwm_servo_pulse(2, _TONY_HEAD_CENTER, ms)
+        _tony_head_off = False
+
+def _tony_watchdog():
+    while True:
+        time.sleep(1.0)
+        try:
+            if (_tony_body_off or _tony_head_off) and time.time() - _tony_last_cmd > _TONY_HOLD_SECONDS:
+                with _tony_lock:
+                    print("[tony] watchdog: no command for %ds, returning to the stand pose (body=%s head=%s)"
+                          % (_TONY_HOLD_SECONDS, _tony_body_off, _tony_head_off))
+                    _tony_go_neutral(1000, body=_tony_body_off, head=_tony_head_off)
+        except Exception as e:
+            print("[tony] watchdog error: %s" % e)
+threading.Thread(target=_tony_watchdog, daemon=True).start()
+
+@dispatcher.add_method
+def TonyPose(spec=None):
+    """spec: {"arms": {"14": delta, ...}, "legs": {"3": delta, ...}, "head": {"pitch": d, "yaw": d}, "ms": 600}.
+    Deltas are from the stand pose and are clamped here. Never walks; only these servos can move."""
+    global _tony_last_cmd, _tony_body_off, _tony_head_off
+    spec = spec or {}
+    ms = int(max(250, min(3000, spec.get("ms", 600))))
+    out = []
+    with _tony_lock:
+        for key, ids, lim in (("arms", _TONY_ARMS, _TONY_MAX_DELTA['arm']), ("legs", _TONY_LEGS, _TONY_MAX_DELTA['leg'])):
+            for sid, d in (spec.get(key) or {}).items():
+                sid = int(sid)
+                if sid not in ids:
+                    return (False, "servo %d is not allowed in %s" % (sid, key), 'TonyPose')
+                out.append([sid, int(_TONY_STAND[sid] + _tony_clamp(float(d), lim))])
+        if out:
+            ctl.board.bus_servo_set_position(ms / 1000.0, out)
+        head = spec.get("head") or {}
+        for name, sid in (("pitch", 1), ("yaw", 2)):
+            if name in head:
+                p = _TONY_HEAD_CENTER + _tony_clamp(float(head[name]), _TONY_HEAD_MAX[sid])
+                ctl.set_pwm_servo_pulse(sid, int(p), ms)
+        _tony_last_cmd = time.time()
+        _tony_body_off = _tony_body_off or bool(out)
+        _tony_head_off = _tony_head_off or bool(head)
+    return (True, {"servos": len(out), "ms": ms}, 'TonyPose')
+
+@dispatcher.add_method
+def TonyNeutral(ms=800, head_only=False):
+    global _tony_last_cmd
+    with _tony_lock:
+        _tony_go_neutral(int(max(250, min(3000, ms))), body=not head_only, head=True)
+        _tony_last_cmd = time.time()
+    return (True, [], 'TonyNeutral')
+
+_tony_imu_last = None
+_tony_imu_time = 0.0
+def _tony_imu_reader():
+    global _tony_imu_last, _tony_imu_time
+    while True:
+        try:
+            v = ctl.board.get_imu()
+            if v is not None:
+                _tony_imu_last = [float(x) for x in v]; _tony_imu_time = time.time()
+                continue                       # drain the queue quickly, keep only the newest
+        except Exception as e:
+            print("[tony] imu reader error: %s" % e)
+        time.sleep(0.05)
+threading.Thread(target=_tony_imu_reader, daemon=True).start()
+
+@dispatcher.add_method
+def TonyImu():
+    """Body tilt feedback: [ax, ay, az, gx, gy, gz] from the expansion board (newest reading)."""
+    if _tony_imu_last is None or time.time() - _tony_imu_time > 2.0:
+        return (False, 'no reading yet', 'TonyImu')
+    return (True, _tony_imu_last, 'TonyImu')
+# ---- end Tony motion ----

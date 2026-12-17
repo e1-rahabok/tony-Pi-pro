@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#241b4b"/><stop offset="1" stop-color="#0b1426"/>
+    </linearGradient>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5ad1ec"/><stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9fb0ff"/>
+    </marker>
+  </defs>
+  <rect width="960" height="560" rx="18" fill="url(#bg)"/>
+  <text x="480" y="44" text-anchor="middle" font-size="26" font-weight="700" fill="#fff">The whole system on one page</text>
+  <text x="480" y="68" text-anchor="middle" font-size="14" fill="#a9b4d6">Three computers, one Wi-Fi, one cloud brain</text>
+
+  <!-- Phone -->
+  <rect x="40" y="110" width="250" height="250" rx="16" fill="#1a2140" stroke="#5ad1ec" stroke-width="2"/>
+  <text x="165" y="142" text-anchor="middle" font-size="18" font-weight="700" fill="#5ad1ec">1. Your phone</text>
+  <text x="165" y="166" text-anchor="middle" font-size="13" fill="#c8d0ee">The Android app (optional)</text>
+  <text x="62" y="200" font-size="13" fill="#e6e9f8">• Finds the robot on Wi-Fi</text>
+  <text x="62" y="224" font-size="13" fill="#e6e9f8">• Shows live camera + health</text>
+  <text x="62" y="248" font-size="13" fill="#e6e9f8">• Shows what E2 heard and said</text>
+  <text x="62" y="272" font-size="13" fill="#e6e9f8">• Type a message, Stop, Shut down</text>
+  <text x="62" y="296" font-size="13" fill="#e6e9f8">• Keeps a saved copy of the history</text>
+  <text x="165" y="338" text-anchor="middle" font-size="12" fill="#8a96c2">Kotlin + Jetpack Compose</text>
+
+  <!-- Robot -->
+  <rect x="355" y="110" width="250" height="250" rx="16" fill="#1a2140" stroke="#8b5cf6" stroke-width="2"/>
+  <text x="480" y="142" text-anchor="middle" font-size="18" font-weight="700" fill="#b79cff">2. The robot (E2)</text>
+  <text x="480" y="166" text-anchor="middle" font-size="13" fill="#c8d0ee">Raspberry Pi 5 inside TonyPi Pro</text>
+  <text x="377" y="200" font-size="13" fill="#e6e9f8">• Vendor software (servos, camera)</text>
+  <text x="377" y="224" font-size="13" fill="#e6e9f8">• E2's own program (the brain)</text>
+  <text x="377" y="248" font-size="13" fill="#e6e9f8">• Microphone + speaker module</text>
+  <text x="377" y="272" font-size="13" fill="#e6e9f8">• Status feed on port 9040</text>
+  <text x="377" y="296" font-size="13" fill="#e6e9f8">• Starts itself at power-on</text>
+  <text x="480" y="338" text-anchor="middle" font-size="12" fill="#8a96c2">Python, systemd service</text>
+
+  <!-- Cloud -->
+  <rect x="670" y="110" width="250" height="250" rx="16" fill="#1a2140" stroke="#f0a35e" stroke-width="2"/>
+  <text x="795" y="142" text-anchor="middle" font-size="18" font-weight="700" fill="#f0a35e">3. Google cloud</text>
+  <text x="795" y="166" text-anchor="middle" font-size="13" fill="#c8d0ee">Needs internet on the robot</text>
+  <text x="692" y="200" font-size="13" fill="#e6e9f8">• Gemini: understands speech</text>
+  <text x="692" y="224" font-size="13" fill="#e6e9f8">• Gemini: looks at the camera</text>
+  <text x="692" y="248" font-size="13" fill="#e6e9f8">• Gemini: thinks and answers</text>
+  <text x="692" y="272" font-size="13" fill="#e6e9f8">• Gemini: speaks the answer</text>
+  <text x="692" y="296" font-size="13" fill="#e6e9f8">• Google Photos: keeps photos</text>
+  <text x="795" y="338" text-anchor="middle" font-size="12" fill="#8a96c2">Paid API key, kept on the robot</text>
+
+  <!-- Arrows -->
+  <line x1="290" y1="205" x2="353" y2="205" stroke="#9fb0ff" stroke-width="2.5" marker-end="url(#arr)"/>
+  <line x1="353" y1="260" x2="292" y2="260" stroke="#9fb0ff" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="322" y="192" text-anchor="middle" font-size="11" fill="#a9b4d6">commands</text>
+  <text x="322" y="288" text-anchor="middle" font-size="11" fill="#a9b4d6">video,</text><text x="322" y="302" text-anchor="middle" font-size="11" fill="#a9b4d6">status</text>
+  <line x1="605" y1="205" x2="668" y2="205" stroke="#f0a35e" stroke-width="2.5" marker-end="url(#arr)"/>
+  <line x1="668" y1="260" x2="607" y2="260" stroke="#f0a35e" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="637" y="174" text-anchor="middle" font-size="11" fill="#e8c59d">audio,</text><text x="637" y="188" text-anchor="middle" font-size="11" fill="#e8c59d">pictures</text>
+  <text x="637" y="282" text-anchor="middle" font-size="11" fill="#e8c59d">answers</text>
+
+  <!-- Wi-Fi bar -->
+  <rect x="40" y="390" width="880" height="44" rx="10" fill="#141b36" stroke="#31407a"/>
+  <text x="480" y="418" text-anchor="middle" font-size="15" fill="#dfe5ff">Home or venue Wi-Fi: phone and robot must be on the same network. The robot also needs internet.</text>
+
+  <!-- Ports -->
+  <text x="480" y="470" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">Network ports on the robot</text>
+  <g font-size="13" fill="#e6e9f8">
+    <rect x="40"  y="486" width="200" height="52" rx="10" fill="#1a2140" stroke="#5ad1ec"/>
+    <text x="140" y="508" text-anchor="middle" font-weight="700" fill="#5ad1ec">UDP 9027</text>
+    <text x="140" y="526" text-anchor="middle" font-size="12">"Who is there?" discovery</text>
+    <rect x="260" y="486" width="200" height="52" rx="10" fill="#1a2140" stroke="#5ad1ec"/>
+    <text x="360" y="508" text-anchor="middle" font-weight="700" fill="#5ad1ec">HTTP 9030</text>
+    <text x="360" y="526" text-anchor="middle" font-size="12">Vendor commands (JSON-RPC)</text>
+    <rect x="480" y="486" width="200" height="52" rx="10" fill="#1a2140" stroke="#5ad1ec"/>
+    <text x="580" y="508" text-anchor="middle" font-weight="700" fill="#5ad1ec">HTTP 8080</text>
+    <text x="580" y="526" text-anchor="middle" font-size="12">Vendor camera video</text>
+    <rect x="700" y="486" width="220" height="52" rx="10" fill="#1a2140" stroke="#8b5cf6"/>
+    <text x="810" y="508" text-anchor="middle" font-weight="700" fill="#b79cff">HTTP 9040</text>
+    <text x="810" y="526" text-anchor="middle" font-size="12">E2 status, chat, video, buttons</text>
+  </g>
+</svg>
