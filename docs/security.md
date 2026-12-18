@@ -52,15 +52,52 @@ The robot's own list of open TCP ports is 22, 631, 5900, 7788, 8080, 9026, 9030 
 - **9026** is a factory service that sets the Wi-Fi, with no login and full system rights. This is the most serious open door we know ([issues.md](issues.md), S1).
 - **7788** is factory software that controls several robots together, with no login (S2).
 
-To turn these factory services off (you can turn them on again with `enable --now`):
+These three services stay **on**, by the owner's choice. The next section explains the risk.
+
+The app's Health view lists the services that run on the robot (Services), so you can see what else is there. See also [issues.md](issues.md), M16.
+
+## Three factory services, and why they matter
+
+| Service | Port | What it is for |
+|---|---|---|
+| `remote` | 9026 | Lets the factory phone app give the robot a Wi-Fi name and password |
+| `multi_control_server` | 7788 | Passes commands on, so that one person can control several robots together |
+| `multi_control_client` | (connects out) | Receives those commands on each robot and runs them |
+
+E2 and this app use none of them.
+
+### Why they are a risk
+
+Each one is a door into the robot. Three things make these doors serious.
+
+1. **No login.** The service cannot tell you from a stranger. It does what any sender asks. Being on the same Wi-Fi is enough.
+2. **Full system rights.** They run as `root`, the account that may do anything. If someone misuses a service that runs as an ordinary user, the damage stops at that user's files. If it runs as `root`, the whole robot is lost: its files, its keys, its camera and microphone.
+3. **Input is trusted.** `remote` puts the text it receives into a file that another program later reads as program code. Text from outside must be treated only as data. If a program can read it as instructions, a sender may be able to run their own commands. This mistake is called **injection**, and it is one of the most common security faults in all software.
+
+`multi_control_client` adds a fourth: it takes orders from whatever computer answers at one fixed local address. It does not check that the computer is the right one.
+
+We found all this by reading the code. We did not try to attack the robot.
+
+### Why turning them off helps
+
+A service that is not running cannot be attacked. This is called **reducing the attack surface**: switch off what you do not use. It is the cheapest protection there is, because it needs no change to anyone's code and can be undone.
+
+### Why they stay on
+
+- The factory phone app may need them to set up Wi-Fi or to control a group.
+- The factory software stays as it came, so that it behaves as Hiwonder's own guides say.
+- The robot is used on a network that its owner trusts.
+
+This choice is reasonable at home. It is **not** safe on a shared network, such as a school, a hotel or an event. There, use your own phone hotspot, or turn the services off:
 
 ```
 sudo systemctl disable --now remote multi_control_server multi_control_client
+sudo systemctl enable --now remote multi_control_server multi_control_client    # turns them on again
 ```
 
-The factory phone app may need them to set up Wi-Fi or to control a group. E2 and this app do not.
+### How a safer design would look
 
-The app's Health view lists the services that run on the robot (Services), so you can see what else is there. See also [issues.md](issues.md), M16.
+A login or a shared secret; the lowest rights that still do the job, not `root`; input stored as data (for example JSON) and checked before use; and a service that runs only while you need it.
 
 ## Where the secrets are
 
