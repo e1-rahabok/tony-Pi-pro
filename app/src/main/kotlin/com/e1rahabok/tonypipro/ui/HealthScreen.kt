@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -406,17 +408,17 @@ private fun serviceWords(name: String) = when (name) {
 @Composable
 private fun RunsSection(r: SessionsReply?, wide: Boolean, onOpen: (SessionInfo) -> Unit, onClear: () -> Unit, cleared: Boolean, canClear: Boolean) {
     if (r == null) { Text(if (cleared) "History deleted." else "Loading…", color = Brand.Muted, modifier = Modifier.padding(12.dp)); return }
-    if (wide) {
-        // Two columns, so a long list does not leave the right half of the screen empty.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (col in 0..1) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    r.sessions.filterIndexed { i, _ -> i % 2 == col }.forEach { RunCard(it, onOpen) }
-                }
+    if (r.sessions.isEmpty()) Text("No runs yet.", color = Brand.Muted, modifier = Modifier.padding(12.dp))
+    if (wide && r.sessions.isNotEmpty()) RunColumns()
+    // One list, newest first, with a heading for each day.
+    for ((day, runs) in r.sessions.groupBy { FriendlyTime.dayHeading((it.start * 1000).toLong()) }) {
+        Text(day.uppercase(), fontSize = 10.sp, letterSpacing = 1.4.sp, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
+        GlassCard(Modifier.fillMaxWidth(), accent = Brand.Violet, radius = 14.dp) {
+            runs.forEachIndexed { i, run ->
+                if (i > 0) HorizontalDivider(color = Color(0x1FFFFFFF))
+                RunRow(run, wide, onOpen)
             }
         }
-    } else {
-        for (run in r.sessions) RunCard(run, onOpen)
     }
     GlassCard(Modifier.fillMaxWidth(), accent = Brand.Muted) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -426,24 +428,65 @@ private fun RunsSection(r: SessionsReply?, wide: Boolean, onOpen: (SessionInfo) 
     }
 }
 
+/** The widths of the run table's columns, as shares of the row. The heading and every row use the same ones. */
+private val RUN_WEIGHTS = listOf(1.2f, 0.9f, 1.3f, 0.6f, 1.1f, 0.8f, 1.3f)
+private val RUN_HEADINGS = listOf("Started", "Ran", "Battery", "Chat", "Gemini", "CPU max", "Ended")
+
 @Composable
-private fun RunCard(run: SessionInfo, onOpen: (SessionInfo) -> Unit) {
-    val color = when { run.running -> Brand.Cyan; run.endedBadly -> StopRed; run.reason.startsWith("low battery") -> WarnAmber; else -> GoodGreen }
-    GlassCard(Modifier.fillMaxWidth().clickable(enabled = run.lines > 0) { onOpen(run) }, accent = color) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(FriendlyTime.dayAndTime((run.start * 1000).toLong()), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Pill(run.reason, color)
-            }
-            val battery = if (run.startPercent != null && run.endPercent != null) "  ·  battery ~${"%.0f".format(run.startPercent)} % to ~${"%.0f".format(run.endPercent)} %" else ""
-            Text("ran ${FriendlyTime.duration(run.durationSeconds * 1000)}$battery", fontSize = 13.sp)
-            val bits = buildList {
-                add("${run.lines} chat line${if (run.lines == 1) "" else "s"}")
-                add("Gemini ${run.geminiCalls} calls, ${run.geminiErrors} errors")
-                run.tempMax?.let { add("CPU up to ${"%.0f".format(it)} °C") }
-            }
-            Text(bits.joinToString("  ·  ") + if (run.lines > 0) "  ·  tap to read" else "", fontSize = 12.sp, color = Brand.Muted)
+private fun RunColumns() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        RUN_HEADINGS.forEachIndexed { i, name ->
+            Text(name, fontSize = 11.sp, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.weight(RUN_WEIGHTS[i]))
         }
+        Spacer(Modifier.width(12.dp))
+    }
+}
+
+/** One run. On a wide screen it is one line of the table. On a narrow one the figures sit under the time, each with its name. */
+@Composable
+private fun RunRow(run: SessionInfo, wide: Boolean, onOpen: (SessionInfo) -> Unit) {
+    val color = when { run.running -> Brand.Cyan; run.endedBadly -> StopRed; run.reason.startsWith("low battery") -> WarnAmber; run.reason == "clean shutdown" -> GoodGreen; else -> Brand.Muted }
+    val started = FriendlyTime.clockTime((run.start * 1000).toLong())
+    val ran = if (run.durationSeconds < 60) "< 1 min" else FriendlyTime.duration(run.durationSeconds * 1000)
+    val battery = if (run.startPercent != null && run.endPercent != null) "${"%.0f".format(run.startPercent)} → ${"%.0f".format(run.endPercent)} %" else "–"
+    val gemini = if (run.geminiErrors > 0) "${run.geminiErrors} failed" else "${run.geminiCalls} ok"
+    val geminiColor = if (run.geminiErrors > 0) StopRed else Color.Unspecified
+    val temp = run.tempMax?.let { "${"%.0f".format(it)} °C" } ?: "–"
+    val more = if (run.lines > 0) "›" else ""
+    Column(Modifier.fillMaxWidth().clickable(enabled = run.lines > 0) { onOpen(run) }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        if (wide) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(started, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(RUN_WEIGHTS[0]))
+                Text(ran, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(RUN_WEIGHTS[1]))
+                Text(battery, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(RUN_WEIGHTS[2]))
+                Text("${run.lines}", fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(RUN_WEIGHTS[3]))
+                Text(gemini, fontSize = 13.sp, color = geminiColor, maxLines = 1, modifier = Modifier.weight(RUN_WEIGHTS[4]))
+                Text(temp, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(RUN_WEIGHTS[5]))
+                Text(run.endedShort, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, modifier = Modifier.weight(RUN_WEIGHTS[6]))
+                Text(more, fontSize = 18.sp, color = Brand.Cyan, modifier = Modifier.width(12.dp))
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(started, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(run.endedShort, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color)
+                Text(more, fontSize = 18.sp, color = Brand.Cyan, textAlign = TextAlign.End, modifier = Modifier.width(16.dp))
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                RunFigure("Ran", ran, Modifier.weight(1f))
+                RunFigure("Battery", battery, Modifier.weight(1.3f))
+                RunFigure("Chat", "${run.lines}", Modifier.weight(0.6f))
+                RunFigure("Gemini", gemini, Modifier.weight(1f), geminiColor)
+                RunFigure("CPU max", temp, Modifier.weight(0.9f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunFigure(name: String, value: String, modifier: Modifier, color: Color = Color.Unspecified) {
+    Column(modifier) {
+        Text(name, fontSize = 10.sp, color = Brand.Muted, maxLines = 1)
+        Text(value, fontSize = 12.sp, color = color, maxLines = 1)
     }
 }
 

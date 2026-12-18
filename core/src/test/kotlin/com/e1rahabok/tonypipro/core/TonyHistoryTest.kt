@@ -91,6 +91,10 @@ class TonyHistoryTest {
                {"id":4,"start":1.0,"end":9.0,"running":false,"duration_s":60,"reason":"no clean stop (power cut or crash)"}],"db_bytes":4096}""",
         )
         assertTrue(s.sessions[0].running); assertFalse(s.sessions[0].endedBadly); assertTrue(s.sessions[1].endedBadly)
+        assertEquals("Running", s.sessions[0].endedShort); assertEquals("Power cut?", s.sessions[1].endedShort)
+        assertEquals("Shut down", SessionInfo(reason = "clean shutdown").endedShort)
+        assertEquals("Low battery", SessionInfo(reason = "low battery, clean shutdown").endedShort)
+        assertEquals("Stopped", SessionInfo(reason = "E2 stopped (service stop or restart)").endedShort)
         assertEquals(4096, s.dbBytes); assertEquals(90, s.chatDays)                // a missing field gets its default
         val v = TonyHistoryJson.parseServices(
             """{"services":[{"name":"tonypi","state":"active","since_s":120,"restarts":1,"enabled":"enabled"},{"name":"wifi","state":"inactive","since_s":null},{"name":"ssh","group":"network","state":"active"}],

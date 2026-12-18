@@ -93,6 +93,16 @@ data class SessionInfo(
 ) {
     /** True when the run ended without a clean stop (power cut or crash). */
     val endedBadly: Boolean get() = reason.startsWith("no clean stop")
+
+    /** How the run ended, in one or two words for a table. */
+    val endedShort: String get() = when {
+        running -> "Running"
+        endedBadly -> "Power cut?"
+        reason.startsWith("low battery") -> "Low battery"
+        reason == "clean shutdown" -> "Shut down"
+        reason.startsWith("E2 stopped") -> "Stopped"
+        else -> reason
+    }
 }
 
 @Serializable

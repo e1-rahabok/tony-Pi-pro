@@ -34,4 +34,12 @@ class FriendlyTimeTest {
         assertEquals("1 h", FriendlyTime.duration(60 * 60_000L))
         assertEquals("1 h 5 min", FriendlyTime.duration(65 * 60_000L))
     }
+
+    @Test
+    fun aListHasOneHeadingForEachDay() {
+        val now = at(17, 9, 0)
+        assertEquals("Today", FriendlyTime.dayHeading(at(17, 0, 5), now, sg))
+        assertEquals("Yesterday", FriendlyTime.dayHeading(at(16, 23, 59), now, sg))
+        assertEquals("Tue 15 Dec", FriendlyTime.dayHeading(at(15, 8, 0), now, sg))
+    }
 }

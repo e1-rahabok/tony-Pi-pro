@@ -32,6 +32,17 @@ object FriendlyTime {
         }
     }
 
+    /** The heading of one day in a list: "Today", "Yesterday", otherwise "Wed 16 Dec". */
+    fun dayHeading(ms: Long, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
+        val t = Instant.ofEpochMilli(ms).atZone(zone)
+        val days = ChronoUnit.DAYS.between(t.toLocalDate(), Instant.ofEpochMilli(now).atZone(zone).toLocalDate())
+        return when {
+            days <= 0L -> "Today"
+            days == 1L -> "Yesterday"
+            else -> "${weekday.format(t)} ${dayMonth.format(t)}"
+        }
+    }
+
     /** "15 Dec": for the time axis of a chart that covers days. */
     fun dayMonth(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String = dayMonth.format(Instant.ofEpochMilli(ms).atZone(zone))
 
