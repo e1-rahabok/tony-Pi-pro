@@ -97,6 +97,9 @@ BATTERY_NOMINAL_MINUTES = float(os.environ.get("TONY_BATTERY_NOMINAL_MINUTES", "
 # Set TONY_BATTERY_SENSOR_TRUSTED=1 only after the board's number has been shown to follow the display.
 BATTERY_SENSOR_TRUSTED = os.environ.get("TONY_BATTERY_SENSOR_TRUSTED", "0") == "1"
 RUN_SHUTDOWN_MINUTES = float(os.environ.get("TONY_RUN_SHUTDOWN_MINUTES", "60"))
+# At start-up the board's voltage can only RAISE the run-time count, and only when it says the pack is this many points fuller.
+# A loaded pack reads low, never high, so a higher reading is real. A charger plugged in reads high: see docs/issues.md.
+BATTERY_ANCHOR_GAP_PERCENT = float(os.environ.get("TONY_BATTERY_ANCHOR_GAP", "15"))
 BATTERY_RATE_WINDOW_MINUTES = 20
 BATTERY_RATE_MIN_MINUTES = 6
 BATTERY_RATE_MIN_DROP = 1.5          # percentage points

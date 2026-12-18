@@ -120,6 +120,16 @@ class Tony:
         except Exception:
             pass
 
+    def anchor_battery(self):
+        """At start-up, trust the board's voltage when it says the pack is much fuller than the run-time count (never the other way)."""
+        if config.BATTERY_SENSOR_TRUSTED or not self.volts:
+            return None
+        before = self.ledger.percent()
+        raised = self.ledger.raise_from_volts(self.volts)
+        if raised is not None:
+            self.event("battery", "count said %d%%, the board's %.2f V says about %d%%: using the voltage" % (round(before), self.volts, round(raised)))
+        return raised
+
     def pct(self):
         """Battery percent: from the board only when its sensor is trusted, otherwise the run-time estimate."""
         if config.BATTERY_SENSOR_TRUSTED:
@@ -599,7 +609,10 @@ class Tony:
         from .status import serve
         threading.Thread(target=serve, args=(self,), daemon=True).start()
         time.sleep(3)
-        self.read_battery()
+        for _ in range(3):
+            self.read_battery()
+            time.sleep(0.5)
+        self.anchor_battery()
         if self.level() in ("critical", "stop"):
             self.event("battery", "too low to wake up (%s%%)" % self.pct_text())
         else:

@@ -81,7 +81,8 @@ stateDiagram-v2
 ### Battery
 
 - The factory battery number is wrong (see [issues](issues.md), B1), so E2 does not use it. It counts the minutes he has **run since the last charge** and saves that count in a file, so a restart does not reset it.
-- Only a person resets it. Say "I am charged", tap **Charged** in the app, or type the voltage from the robot's display (**Set voltage**).
+- Only a person resets it to full. Say "I am charged", tap **Charged** in the app, or type the voltage from the robot's display (**Set voltage**).
+- One thing the robot does by itself: at start-up it reads the board's voltage three times. If that voltage says the pack is at least 15 points fuller than the count, the count is raised to match, and the log says so. The count is never lowered this way, because a loaded pack reads low and so a higher reading is real. The catch: a charger that is plugged in lifts the voltage, so switch him on after you unplug it. This stops a stale low count from shutting him down while the pack is half full.
 - It is shown as a percentage, with "~" because it is an estimate. The pack runs down at different speeds, so each minute is counted by what E2 is doing: asleep 0.25, waiting 0.7, chatting and watching 1.0, moving (dancing, getting up) 1.7. One full pack is 60 minutes of chatting. The asleep weight is measured from display readings taken while E2 slept (about 20 % an hour). The other three are guesses until they are measured. They can be changed with `TONY_BATTERY_WEIGHT_*`.
 - Because no single time is right, E2 reports four "time left" figures: if he only slept, only waited, only chatted, or only moved a lot. The app shows them in the Health view and on the health panel.
 - Giving the display voltage corrects the estimate. Read the display while he sleeps or waits. With the motors working the voltage sags and reads low, and the app's voltage curve is for a resting pack.
