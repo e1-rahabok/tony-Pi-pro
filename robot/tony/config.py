@@ -130,12 +130,15 @@ ROUTINE_DIR = os.path.join(DATA_DIR, "actions")
 # Venue Wi-Fi (see wifi.py). While no saved network is joined, E2 looks for one this often and joins the best one in range.
 WIFI_SEEK_SECONDS = int(os.environ.get("TONY_WIFI_SEEK_SECONDS", "10"))
 # With no link and no cable for this long, he says once that he needs the phone hotspot.
-WIFI_HELP_SECONDS = int(os.environ.get("TONY_WIFI_HELP_SECONDS", "150"))
+WIFI_HELP_SECONDS = int(os.environ.get("TONY_WIFI_HELP_SECONDS", "60"))
 WIFI_IFACE = os.environ.get("TONY_WIFI_IFACE", "wlan0")
 WIFI_PROBE_SECONDS = int(os.environ.get("TONY_WIFI_PROBE_SECONDS", "15"))       # how often the gateway and internet checks run
 WIFI_REPAIR_AFTER_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_AFTER", "40"))   # a failed step must last this long before E2 joins again
 WIFI_REPAIR_GAP_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_GAP", "60"))       # at most one re-join per minute...
 WIFI_REPAIR_MAX = int(os.environ.get("TONY_WIFI_REPAIR_MAX", "3"))                 # ...and at most this many in ten minutes
+WIFI_OTHER_AFTER_NO_INTERNET = int(os.environ.get("TONY_WIFI_OTHER_NO_INTERNET", "30"))  # no internet this long: try another saved network
+WIFI_OTHER_AFTER_NO_LINK = int(os.environ.get("TONY_WIFI_OTHER_NO_LINK", "60"))          # no address or router this long: the same
+WIFI_OTHER_RETRY_SECONDS = int(os.environ.get("TONY_WIFI_OTHER_RETRY", "180"))           # a network just tried is left alone this long
 WIFI_PRIORITY = {"home": 100, "phone": 50, "other": 10}                              # NetworkManager autoconnect-priority per kind
 WIFI_NMCLI = os.environ.get("TONY_NMCLI", "sudo -n nmcli").split()
 

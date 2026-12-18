@@ -104,8 +104,11 @@ The pack can run flat or the switch can be flipped at any time. So:
 - E2 checks five steps: seen, joined, address given, gateway reached, internet reached. A failed step is named once in the log and in the app.
 - Not joined: every 10 seconds E2 scans and joins the best saved network in range, with no limit. The phone hotspot is a saved network, so he joins it as soon as it is on. Each saved network is set to retry without limit.
 - Joined but no address, or the router does not answer, for 40 seconds: E2 joins again. At most once a minute and 3 times in 10 minutes.
-- E2 never makes a network of his own. With no usable Wi-Fi for 150 seconds and no network cable, he says once: please switch on your phone hotspot.
-- "Internet reached" failing alone is only reported. A hotel may need a web-page login, and joining again would not help.
+- Joined to a network that does not work, and no network cable: E2 tries the other saved networks in range, best first. This happens after 30 seconds with no internet, or 60 seconds with no address or router. He stays on one that reaches the internet. Otherwise he goes back, and leaves that network alone for 3 minutes. He stays on the network that works until it stops working or he restarts.
+- While NetworkManager is joining, E2 does not start a second join.
+- E2 never makes a network of his own. If he still cannot work after 60 seconds and no network cable is plugged in, he says once: please switch on your phone hotspot.
+- Speech is made on the internet, so E2 saves these sentences on the robot while the internet works. He can then say them offline.
+- "Internet reached" failing alone never makes E2 join the same network again. A hotel may need a web-page login.
 
 ### History
 

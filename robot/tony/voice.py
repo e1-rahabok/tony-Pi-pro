@@ -1,5 +1,6 @@
 """Listening and speaking. Wake word from the WonderEcho Pro module (vendor code imported, not copied), our own
 recording and Gemini calls for the rest."""
+import hashlib
 import os
 import subprocess
 import sys
@@ -62,16 +63,46 @@ class Voice:
         """Speak text unless muted. Returns True when it was actually spoken."""
         if self.muted or not text.strip():
             return False
-        try:
-            pcm = gemini.synthesize(text)
-        except gemini.GeminiError as e:
-            print("[TTS ERROR] %s" % e, flush=True)
-            return False
+        pcm = self._kept(text)
+        if pcm is None:
+            try:
+                pcm = gemini.synthesize(text)
+            except gemini.GeminiError as e:
+                print("[TTS ERROR] %s" % e, flush=True)
+                return False
         self.speaking = True
         try:
             self._play_pcm(pcm, config.TTS_RATE)
         finally:
             self.speaking = False
+        return True
+
+    # --- sentences saved on the robot, so he can say them with no internet ---
+    def _phrase_path(self, text):
+        name = hashlib.sha1((config.TTS_VOICE + "|" + text).encode("utf-8")).hexdigest()[:16]
+        return os.path.join(config.DATA_DIR, "phrases", name + ".pcm")
+
+    def _kept(self, text):
+        try:
+            with open(self._phrase_path(text), "rb") as f:
+                return f.read() or None
+        except OSError:
+            return None
+
+    def keep(self, text):
+        """Make the sound of a sentence now and save it. Returns True when it is saved."""
+        if self._kept(text):
+            return True
+        try:
+            pcm = gemini.synthesize(text)
+            path = self._phrase_path(text)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".part", "wb") as f:
+                f.write(pcm)
+            os.replace(path + ".part", path)
+        except (gemini.GeminiError, OSError) as e:
+            print("[TTS ERROR] not saved: %s" % e, flush=True)
+            return False
         return True
 
     def shut_up(self):

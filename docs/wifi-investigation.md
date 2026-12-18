@@ -55,13 +55,14 @@ The home network is a mesh of four routers (TP-Link HB710). Each router is a "no
 6. **A test can cause the thing it measures.** Our node test forced quick disconnects, which the nodes may punish. We must say so.
 7. **Keep a cable ready for any network test.** It saved us twice.
 8. **Say what is proven and what is only likely.** Before you change the robot, write down which is which.
+9. **A network name is not an internet connection.** Mesh nodes can keep sending the home network name while there is no internet behind it. Always preferring the home network then keeps the robot offline. Judge a network by whether the internet answers.
 
 ## 6. What we did, and what is left
 
 **On the robot (done)**
 1. **The factory `wifi.service` is off.** `tools/deploy_tony.sh --disable-vendor-wifi` does it, and only if a saved network exists. It is reversible (`sudo systemctl enable wifi.service`). This removes the trigger.
 2. **No IPv4 address now counts as a failed join.** Every saved Wi-Fi profile has `ipv4.may-fail no` and a 20-second `ipv4.dhcp-timeout`. If no address comes, the join fails and NetworkManager tries again, possibly on another node.
-3. **E2 has a Wi-Fi watchdog.** It checks the five steps, names a failed step once, and joins again after 40 seconds of failure (at most once a minute and 3 times in 10 minutes). When the network is not joined, it scans every 10 seconds and joins the best saved network in range, with no limit. With no usable Wi-Fi for 150 seconds and no cable, it says once that it needs the phone hotspot. A failing "internet reached" alone is only reported. See [design.md](design.md), Network.
+3. **E2 has a Wi-Fi watchdog.** It checks the five steps, names a failed step once, and joins again after 40 seconds of failure (at most once a minute and 3 times in 10 minutes). When the network is not joined, it scans every 10 seconds and joins the best saved network in range, with no limit. A network that does not work is left for another saved network in range, if that one reaches the internet. With no usable Wi-Fi for 60 seconds and no cable, it says once that it needs the phone hotspot. See [design.md](design.md), Network.
 4. **Network order.** NetworkManager's `autoconnect-priority` is **100** for home, **50** for a phone hotspot and **10** for any other place. The app's Wi-Fi screen sets it with a Home / Phone hotspot / Other label on each saved network. Only the plain home network name is saved. The robot's Wi-Fi chip is Wi-Fi 5, so it cannot use a Wi-Fi 7 name.
 5. **The Wi-Fi country matches where the robot is.** It is set with `sudo raspi-config nonint do_wifi_country SG`, which also writes it to the boot command line. The factory image had it set to HK. The nodes of a mesh router can announce different countries, so this may not end the flipping.
 

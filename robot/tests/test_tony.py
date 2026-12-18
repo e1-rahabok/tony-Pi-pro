@@ -530,7 +530,7 @@ class FakeNm:
     """A pretend nmcli: keeps a list of saved networks and records every call (so tests can check no password leaks into logs)."""
     def __init__(self, saved=("Home",), active="Home", connected=True):
         self.saved = list(saved); self.active = active; self.connected = connected; self.calls = []; self.fail_up = set(); self.hotspot = False
-        self.address = True; self.in_scan = []; self.priority = {}; self.wired = False
+        self.address = True; self.joining = False; self.in_scan = []; self.priority = {}; self.wired = False
     def __call__(self, args, timeout):
         self.calls.append(list(args))
         a = list(args)
@@ -550,6 +550,7 @@ class FakeNm:
         if a[:1] == ["-f"] and a[1] == "DEVICE,STATE,CONNECTION":
             return 0, "wlan0:%s:%s\neth0:unavailable:" % ("connected" if self.connected else "disconnected", self.active if self.connected else ""), ""
         if a[:1] == ["-f"] and a[1] == "DEVICE,STATE":
+            if self.joining: return 0, "wlan0:connecting (getting IP configuration)\neth0:unavailable", ""
             return 0, "wlan0:connected\neth0:%s" % ("connected" if self.wired else "unavailable"), ""
         if a[:2] == ["con", "add"]:
             name = a[a.index("con-name") + 1]
@@ -740,9 +741,35 @@ class WifiRepairTests(unittest.TestCase):
     def test_recovery_is_announced_once(self):
         self.nm.address = False; self.run_for(0, 60); self.nm.address = True; self.run_for(75, 120)
         self.assertEqual(sum("All five steps work" in m for k, m in self.events), 1)
-    def test_internet_alone_failing_is_reported_but_never_repaired(self):
+    def test_internet_alone_failing_is_reported_but_never_repaired(self):      # with no other network in range
         self.probe.inet = False; self.run_for(0, 400)
         self.assertEqual(self.ups(), []); self.assertTrue(any("Internet reached" in m for k, m in self.events))
+    def two_networks(self, internet_on):
+        self.nm.saved = ["Home", "Phone"]; self.nm.in_scan = ["Home", "Phone"]; self.nm.priority = {"Home": 100, "Phone": 50}
+        self.probe.internet = lambda ip: self.nm.active in internet_on
+    def test_no_internet_moves_to_another_saved_network_that_has_it(self):
+        self.two_networks({"Phone"})
+        self.run_for(0, 15); self.assertEqual(self.ups(), [])          # not at once
+        self.run_for(30, 300)
+        self.assertEqual([c[3] for c in self.ups()], ["Phone"]); self.assertEqual(self.nm.active, "Phone")
+        self.t.voice.speak.assert_not_called()
+    def test_if_the_other_network_has_no_internet_either_he_goes_back_and_does_not_hammer(self):
+        self.two_networks(set())
+        self.run_for(0, 150)
+        self.assertEqual([c[3] for c in self.ups()], ["Phone", "Home"]); self.assertEqual(self.nm.active, "Home")
+        self.t.voice.speak.assert_called_once(); self.assertIn("internet", self.t.voice.speak.call_args[0][0])
+        self.run_for(165, 600); self.assertLessEqual(len(self.ups()), 8)
+    def test_a_hotspot_switched_on_later_is_tried(self):
+        self.two_networks({"Phone"}); self.nm.in_scan = ["Home"]
+        self.run_for(0, 300); self.assertEqual(self.ups(), [])
+        self.nm.in_scan = ["Home", "Phone"]; self.run_for(315, 330)
+        self.assertEqual(self.nm.active, "Phone")
+    def test_with_a_cable_he_does_not_move_to_another_network(self):
+        self.two_networks({"Phone"}); self.nm.wired = True
+        self.run_for(0, 400); self.assertEqual(self.ups(), [])
+    def test_he_does_not_cut_off_a_join_that_is_in_progress(self):
+        self.nm.connected = False; self.nm.in_scan = ["Home"]; self.nm.joining = True
+        self.run_for(0, 60); self.assertEqual(self.ups(), [])
     def test_a_cable_means_no_voice_help_but_the_wifi_is_still_repaired(self):
         self.nm.address = False; self.nm.wired = True
         self.run_for(0, 400)

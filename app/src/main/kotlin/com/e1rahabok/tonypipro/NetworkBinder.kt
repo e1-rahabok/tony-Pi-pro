@@ -10,6 +10,7 @@ import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.URL
 
 /**
@@ -79,7 +80,18 @@ class NetworkBinder(context: Context) {
                 )
             }
         }
+        // When this phone IS the hotspot, that network is not a "Wi-Fi network" to Android, so ask the interfaces too.
+        targets += localBroadcasts()
         targets += InetAddress.getByName("255.255.255.255")
         return targets.toList()
     }
+
+    /** Broadcast addresses of every private IPv4 network this phone is on, its own hotspot included. */
+    private fun localBroadcasts(): List<InetAddress> = runCatching {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { it.interfaceAddresses }
+            .filter { it.address is Inet4Address && it.address.isSiteLocalAddress }
+            .mapNotNull { it.broadcast }
+    }.getOrDefault(emptyList())
 }

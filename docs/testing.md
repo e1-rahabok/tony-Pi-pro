@@ -10,7 +10,7 @@ There are three layers:
 
 ## 1. Automated tests
 
-### E2's program (Python): 156 tests
+### E2's program (Python): 161 tests
 
 ```
 python robot/tests/test_tony.py
@@ -31,7 +31,7 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Break dance | 8 | The routine is cut from the right pieces, each part runs once and never loops, a fall stops it before the floor part, stop ends it, it refuses on a low battery |
 | Dance requests | 8 | A dance from the app runs once, is refused when busy, low or not standing, and Stop or a fall ends the dance and the music |
 | Sleep | 3 | The camera turns off and on, and a wake word, a typed message or the app wakes it |
-| Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 34 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone is never repaired |
+| Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 39 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone never re-joins the same network, a network without internet is left for one that has it and returned to if neither does, a join in progress is not cut off |
 | History, History wiring | 21 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
 | Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |
 | Flow | 15 | A whole conversation, muting, "stop", battery warnings, the 20 % shutdown, no shutdown while charging, typed text, the status feed |

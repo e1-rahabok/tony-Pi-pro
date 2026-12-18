@@ -52,13 +52,17 @@ flowchart TD
     C -- Seen or Joined --> D[Every 10 s: scan and join the best saved network in range. No limit]
     C -- Address given or Gateway reached --> E{Still failing<br/>after 40 s?}
     E -- yes --> F[Join again: at most once a minute, 3 times in 10 minutes]
-    D --> G{No link after 150 s,<br/>and no cable?}
+    C -- Internet reached --> I{Still failing<br/>after 30 s?}
+    I -- yes --> J[Try another saved network in range. Go back if it has no internet]
+    D --> G{Still no link after 60 s,<br/>and no cable?}
+    J --> G
     G -- yes --> H[E2 says once: please switch on your phone hotspot]
 ```
 
 - **Not joined:** every 10 seconds E2 asks for a new scan (a search for networks). If a saved network is in range, he joins the best one (home before phone hotspot before other). When you switch your phone hotspot on, he joins it within about 10 seconds. There is no limit on the tries.
-- **Only "internet reached" fails:** E2 only reports it. A new join would not help.
-- **A network cable is plugged in:** E2 does not speak the hotspot reminder.
+- **A network without internet:** for example, your router is on but its internet line is down. After 30 seconds E2 tries another saved network in range, such as your phone hotspot. After 60 seconds with no address or router he does the same. He stays on a network that reaches the internet. Otherwise he goes back.
+- **Going back home:** E2 stays on the hotspot until you switch it off or restart him.
+- **A network cable is plugged in:** E2 does not try another network for these failures, and does not speak the hotspot reminder.
 - **No address:** a missing IPv4 address counts as a failed join (`ipv4.may-fail no`, 20-second limit).
 - **Retry forever:** every saved network is set to retry without limit (`connection.autoconnect-retries 0`). Without this setting, NetworkManager stops after 4 failed tries.
 
@@ -67,7 +71,7 @@ Four rules keep the robot reachable:
 1. **We only add networks.** We never delete the one in use, and never delete the last saved one.
 2. **Switching has a way back.** If the new network does not work in about 45 seconds, E2 goes back to the old one.
 3. **The password is never shown or logged** (written in the log, the program's list of messages). It goes straight to NetworkManager. NetworkManager keeps it in a file only the root user can read. The app does not store it either.
-4. **A short drop is not announced.** E2 waits 150 seconds before he asks for the hotspot.
+4. **A short drop is not announced.** E2 waits 60 seconds before he asks for the hotspot.
 
 ## Step 1: turn off the factory service (once)
 
@@ -105,14 +109,14 @@ A **phone hotspot** is the simplest venue network. The robot uses your phone's m
 
 1. Turn on the hotspot on your phone.
 2. Save its name and password once, with the kind **Phone hotspot**.
-3. On the phone, set the hotspot to stay on with no timeout. Allow 2.4 GHz if the phone offers a choice.
+3. On the phone, set the hotspot to stay on with no timeout. Choose WPA2 security, and allow 2.4 GHz, if the phone offers these choices.
 
 The robot then joins it anywhere when no home network is in range.
 
 ## Step 3: at a new place
 
 1. Switch your phone hotspot on. Keep it on, with no timeout.
-2. Switch the robot on. He scans every 10 seconds and joins the hotspot by himself. If he finds no saved network for 150 seconds and no cable is plugged in, he says: "I cannot find a Wi-Fi I know. Please switch on your phone hotspot."
+2. Switch the robot on. He scans every 10 seconds and joins the hotspot by himself. If he finds no saved network for 60 seconds and no cable is plugged in, he says: "I cannot find a Wi-Fi I know. Please switch on your phone hotspot." If he has a network but no internet, he says: "I cannot reach the internet. Please switch on your phone hotspot." He can say these offline only after he has had internet once, because he saves them then.
 3. Open the app on the same phone. It finds him on the hotspot network. If it does not, tap **Enter address** and type the address the phone shows for him.
 4. To use the venue's own Wi-Fi instead, open **Wi-Fi**, add it, and tap **Use**.
 

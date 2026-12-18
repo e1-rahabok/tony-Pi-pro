@@ -135,6 +135,10 @@ class Wifi:
                 return r[1].startswith("connected"), r[2]
         return False, ""
 
+    def joining(self):
+        """NetworkManager is in the middle of joining. Do not start a second join: that cuts the first one off."""
+        return any(len(r) >= 2 and r[0] == config.WIFI_IFACE and r[1].startswith("connecting") for r in self._rows("-f", "DEVICE,STATE", "dev"))
+
     def wired_up(self):
         return any(len(r) >= 2 and r[0].startswith("eth") and r[1].startswith("connected") for r in self._rows("-f", "DEVICE,STATE", "dev"))
 
@@ -346,6 +350,9 @@ def _tidy(text, secret):
         t = t.replace(secret, "***")
     return t[:160]
 
+SAY_NO_WIFI = "I cannot find a Wi-Fi I know. Please switch on your phone hotspot."
+SAY_NO_INTERNET = "I cannot reach the internet. Please switch on your phone hotspot."
+
 class Watch(threading.Thread):
     """Looks at the five Wi-Fi steps and acts, in this order:
     1. It says which step failed, once per change (so the log and the app name the real problem).
@@ -353,8 +360,11 @@ class Watch(threading.Thread):
        best saved network in range. The phone hotspot is just a saved network, so it is joined as soon as it appears. No limit.
     3. Joined but no address, or the router does not answer: after WIFI_REPAIR_AFTER_SECONDS it joins again. At most once a minute
        and three times in ten minutes, so it can never make a bad link worse by hammering it.
-    4. If there is still no link after WIFI_HELP_SECONDS and no cable, he says once that he needs the phone hotspot.
-    "Internet reached" failing alone is only reported: a hotel may need a web-page login, and joining again would not help."""
+    4. Joined to a network that does not work (no internet, no address or no router) and no cable: he tries the other saved networks
+       that are in range, best first. One that reaches the internet is kept; otherwise he goes back.
+    5. If he still cannot work after WIFI_HELP_SECONDS and there is no cable, he says once that he needs the phone hotspot.
+       Speech comes from the internet, so these sentences are saved on the robot while the internet works.
+    "Internet reached" failing alone never causes a re-join of the same network: a hotel may need a web-page login."""
     LINK_FAILS = ("seen", "joined", "address_given", "gateway_reached")
 
     def __init__(self, tony, wifi):
@@ -370,6 +380,9 @@ class Watch(threading.Thread):
         self.last_repair = -1e9
         self.last_failed = None
         self.gave_up_said = False
+        self.tried = {}                # network name -> when he last tried it as "another network"
+        self.next_other = 0.0
+        self.next_keep = 0.0
 
     def _say(self, text):
         self.tony.event("wifi", text)
@@ -388,32 +401,81 @@ class Watch(threading.Thread):
             if failed or self.last_failed:
                 self._say(s["summary"])
             self.last_failed = failed
-        if failed not in self.LINK_FAILS:
+        if not failed:
             self.down_since = self.bad_since = None
             self.gave_up_said = self.told = False
+            if s["steps"][-1]["ok"]:
+                self._keep_phrases(now)
             return
         wired = w.wired_up()
         if self.bad_since is None or self.bad_since[0] != failed:
             self.bad_since = (failed, now)
+        lasted = now - self.bad_since[1]
         if failed in ("seen", "joined"):
             self._seek(now)
-        elif now - self.bad_since[1] >= config.WIFI_REPAIR_AFTER_SECONDS:
+        elif failed in self.LINK_FAILS and lasted >= config.WIFI_REPAIR_AFTER_SECONDS:
             self._repair(now, s)
         if wired:
-            self.down_since = None          # a cable gives access, so the voice help is not needed
+            self.down_since = None          # a cable gives access, so neither another network nor voice help is needed
             return
         if self.down_since is None:
             self.down_since = now
+        wait = {"address_given": config.WIFI_OTHER_AFTER_NO_LINK, "gateway_reached": config.WIFI_OTHER_AFTER_NO_LINK,
+                "internet_reached": config.WIFI_OTHER_AFTER_NO_INTERNET}.get(failed)
+        if wait is not None and lasted >= wait and self._try_other(now):
+            return
         if now - self.down_since >= config.WIFI_HELP_SECONDS and not self.told:
             self.told = True
             self._say("no usable Wi-Fi (%s)" % s["summary"])
             try:
-                self.tony.voice.speak("I cannot find a Wi-Fi I know. Please switch on your phone hotspot.")
+                self.tony.voice.speak(SAY_NO_INTERNET if failed == "internet_reached" else SAY_NO_WIFI)
             except Exception:
                 pass
 
+    def _keep_phrases(self, now):
+        """While the internet works, save the sentences he needs when it does not."""
+        if now < self.next_keep:
+            return
+        self.next_keep = now + 600
+        def job():
+            try:
+                for text in (SAY_NO_WIFI, SAY_NO_INTERNET):
+                    self.tony.voice.keep(text)
+            except Exception as e:
+                print("[wifi] could not save a sentence: %s" % e, flush=True)
+        threading.Thread(target=job, daemon=True).start()
+
+    def _try_other(self, now):
+        """Join a different saved network that is in range. Keep it if the internet answers there, else go back.
+        Returns True when he ends up on a network that works."""
+        w = self.wifi
+        if now < self.next_other or w.joining():
+            return False
+        self.next_other = now + config.WIFI_SEEK_SECONDS
+        _, current = w.wlan_state()
+        names = [n for n in w.visible_saved() if n != current and now - self.tried.get(n, -1e9) >= config.WIFI_OTHER_RETRY_SECONDS]
+        if not names or not w.switch_lock.acquire(blocking=False):
+            return False
+        name = names[0]
+        self.tried[name] = now
+        w.switching = True
+        try:
+            self._say("%s does not work. Trying %s." % (current or "This network", name))
+            rc, _, _ = w.nm("con", "up", "id", name, timeout=45)
+            ok = rc == 0 and w.steps(deep=True)["failed"] == ""
+            if ok:
+                self._say("The internet answers on %s. Staying here." % name)
+            elif current:
+                w.nm("con", "up", "id", current, timeout=45)
+                self._say("%s does not reach the internet either. Back to %s." % (name, current))
+            self.next_probe = 0.0
+            return ok
+        finally:
+            w.switching = False
+            w.switch_lock.release()
+
     def _seek(self, now):
-        if now < self.next_seek:
+        if now < self.next_seek or self.wifi.joining():
             return
         self.next_seek = now + config.WIFI_SEEK_SECONDS
         names = self.wifi.visible_saved()
