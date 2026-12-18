@@ -81,6 +81,16 @@ The script turns the service off **only if** the robot already has a saved Wi-Fi
 
 To undo it: `ssh pi@<robot-ip> sudo systemctl enable wifi.service`
 
+## Set the Wi-Fi country
+
+The robot's Wi-Fi follows the radio rules of one country. Set it to the country where you use the robot, with its two-letter code (here `SG` for Singapore):
+
+```bash
+ssh pi@<robot-ip> sudo raspi-config nonint do_wifi_country SG
+```
+
+It takes full effect at the next start.
+
 ## Step 2: add networks (in the app)
 
 Do this **before** you travel, while the robot is on your home Wi-Fi.

@@ -63,9 +63,9 @@ The home network is a mesh of four routers (TP-Link HB710). Each router is a "no
 2. **No IPv4 address now counts as a failed join.** Every saved Wi-Fi profile has `ipv4.may-fail no` and a 20-second `ipv4.dhcp-timeout`. If no address comes, the join fails and NetworkManager tries again, possibly on another node.
 3. **E2 has a Wi-Fi watchdog.** It checks the five steps, names a failed step once, and joins again after 40 seconds of failure (at most once a minute and 3 times in 10 minutes). When the network is not joined, it scans every 10 seconds and joins the best saved network in range, with no limit. With no usable Wi-Fi for 150 seconds and no cable, it says once that it needs the phone hotspot. A failing "internet reached" alone is only reported. See [design.md](design.md), Network.
 4. **Network order.** NetworkManager's `autoconnect-priority` is **100** for home, **50** for a phone hotspot and **10** for any other place. The app's Wi-Fi screen sets it with a Home / Phone hotspot / Other label on each saved network. Only the plain home network name is saved. The robot's Wi-Fi chip is Wi-Fi 5, so it cannot use a Wi-Fi 7 name.
+5. **The Wi-Fi country matches where the robot is.** It is set with `sudo raspi-config nonint do_wifi_country SG`, which also writes it to the boot command line. The factory image had it set to HK. The nodes of a mesh router can announce different countries, so this may not end the flipping.
 
 **Not done**
-5. **Set the Wi-Fi country on the robot to match the router.** The robot's country is set to HK. The nodes announce different countries and the robot flips between them. This is a system setting outside E2's folder, so it needs the owner's approval. Low risk, low gain.
 6. **Test the phone hotspot join** with the phone hotspot on. On the phone, set the hotspot to stay on with no timeout, and allow 2.4 GHz.
 
 **On the router (only its owner can do this)**
