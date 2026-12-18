@@ -90,6 +90,7 @@ If a row says "not yet", treat the feature as untested. Test it yourself, with t
 - **Replies take 5 to 7 seconds.** You and the robot take turns to speak. It is not a live call.
 - **The battery estimate is a guess.** We have not measured the 60 minutes from full to the 20 % line. A person says when the pack (battery) is charged, or gives the display voltage.
 - **Charging has no indicator and no limit.** Nothing tells you when the pack is full. Nothing stops the charge at about 90 %. Use the display voltage and your own timing ([issues](../issues.md), M17).
+- **The power switch is hidden.** The sensor cables lie over it. Find it before you need it. Move the cables gently, so that you do not pull a connector ([issues](../issues.md), M20).
 - **Noisy rooms** make it harder for him to understand speech. A closer microphone is the real fix.
 - **The robot has no clock chip** (a part that keeps the time when power is off). Its time is wrong until it joins a network.
 - **The factory software owns the camera mode.** E2 reads pictures from it. If the factory software stops, E2's camera stops too.
