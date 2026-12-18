@@ -91,10 +91,7 @@ You change behaviour with **environment variables** in the service. A variable i
 | `TONY_ARMS` | `0` | `1` allows arm gestures. **Test with the robot on its stand first.** |
 | `TONY_LEGS` | `0` | `1` allows leg movement. Leave it off. |
 | `TONY_SHUTDOWN_ON_EMPTY` | `1` | `0` turns off the clean shutdown at 20 %. |
-| `TONY_DANCE` | `0` | `1` turns on the happy dance at wake-up. Needs `TONY_STEP_CM` (below) and the robot on a flat floor. |
-| `TONY_STEP_CM` | empty | The distance of ONE run of each walking action, measured with a ruler, for example `forward=2.5,back=2.5,left=2.0,right=2.0`. Use `tools/calibrate_steps.py` to run them one by one. The dance will not start without all four numbers. |
-| `TONY_DANCE_MOVES` | `wave=3.6,squat=1.4,stand_slow=1.4,twist=3.9` | The full-body actions to play before the steps, as `name=seconds`. The seconds must be a little longer than the action file. Empty means steps only. |
-| `TONY_DANCE_RADIUS_CM` | `5` | The furthest E2 may get from his start in any direction (5 cm each way is a 10 cm square). The dance uses fewer steps if your steps are long. |
+| `TONY_DANCE` | `0` | `1` turns on the break dance at wake-up. He goes down to the floor, so he needs clear, flat space. |
 | `TONY_VENDOR_SERVICES` | `tonypi.service,joystick.service` | Factory services that E2 stops himself at shutdown (see [chapter 10](10-troubleshooting.md)). |
 | `TONY_RUN_SHUTDOWN_MINUTES` | `60` | Minutes from a full battery to the 20 % line. Measure yours, then set it. |
 | `TONY_MAY_REMEMBER` | one name | Names he may learn faces for. |
@@ -114,24 +111,20 @@ Tap **Dance**, next to the message box, and choose one. There are four dances wi
 - He starts only when he is idle, standing still and the battery is high enough. If not, the app shows why.
 - **STOP** ends the dance and the music.
 
-## The happy dance at wake-up
+## The break dance at wake-up
 
-At wake-up E2 looks left, right and ahead, takes a picture at each, then (if the dance is on) dances on the spot **while he speaks**. The dance uses the robot's own full-body action files, so the arms swing high and the body moves in a natural way. The order is: a wave, a squat and stand-up, a body twist, then one walking step forward, back, left and right. The head sways the whole time. It takes about 18 seconds. Each action runs once and gets its full time, because the robot ignores a new action while one is still running. Our own small arm moves (`TONY_ARMS=1`) were too small to look good, so they stay off. Set `TONY_DANCE_STEPS` higher for more steps. He uses fewer if your steps are long. His greeting then talks about what he saw.
+At wake-up E2 looks left, right and ahead, takes a picture at each, then (if the dance is on) dances **while he speaks**, for about 22 seconds:
 
-The dance is **off by default** in the code (the service file in this repo turns it on), and it stays safe by design:
+1. Fast passages with arms and legs together.
+2. Floor work: down on his back and up again.
 
-- Each step is **one run** of the robot's own walking action. The count is never `0`, so nothing can repeat forever.
-- You must **measure** how far one run moves the robot. We do not guess. If the measured steps are long, he uses fewer steps. If even one step is longer than the radius, he does not dance.
-- He starts only when he is **upright and still**, and the battery is **35 % or more**.
-- After every step he checks his tilt. If he tips, he stops the step, goes to his stand pose and does not dance again for two minutes.
-- "Stop" (in the app or by voice) ends the dance at once.
+E2 builds the routine on the robot from the robot's own action files and keeps it in his data folder. The recipe is in `robot/tony/choreography.py`. The factory files are not changed and are not in this repository.
 
-To set it up, with the robot on a **flat floor with half a metre of free space, and you standing beside it**:
-
-1. `python tools/calibrate_steps.py --host <robot-ip> --direction forward` does a dry run that moves nothing. Add `--yes` to run one step. Measure how far he moved. Repeat for `back`, `left` and `right`.
-2. Put the four numbers in `TONY_STEP_CM`, set `TONY_DANCE=1`, deploy, and restart E2.
-
-Tip: add `--times 10` to run ten steps at once and divide your measurement by ten. It is more exact. On our robot, on a wood floor, ten forward runs went about 29 cm (2.9 cm each). Ten back runs came back to the start line, but the robot ended turned about 30 degrees. A walking robot drifts, so keep the dance short.
+- Give him **clear, flat space**, on the floor or a large table, away from the edge.
+- He starts only when he is upright and still, and the battery is 35 % or more.
+- Each part runs **once**. Nothing can repeat.
+- A fall stops it, and he does not start the floor part.
+- **STOP** (in the app or by voice) ends it at once.
 
 ## How E2 looks after his battery
 

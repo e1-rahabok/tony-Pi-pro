@@ -14,7 +14,7 @@ E2 is our own program on the robot. It is in [`robot/tony/`](../robot/tony/). It
 |---|---|---|---|
 | **Starts alone** | Starts at power-on. No app needed. | The robot is a robot, not a toy that waits for a phone. | Works on the robot |
 | **Gets up** | Reads the tilt sensor. If the robot lies down, it picks the right factory get-up action. Up to 3 tries in 10 minutes. It never tries while you carry it. | The robot recovers from a fall by itself. | Works on the robot |
-| **Wake-up** | He looks left and right, takes pictures, and says hello about what he saw. At the same time he does a short dance with the factory arm and leg actions: wave, squat, twist and four small steps. | A friendly start that shows what the robot can do. | Works on the robot |
+| **Wake-up** | He looks left and right, takes pictures, and says hello about what he saw. At the same time he does a break dance: fast moves with arms and legs together, then down to the floor and up again. | A friendly start that shows what the robot can do. | Works on the robot |
 | **Voice with Gemini** | Hears you after the wake word, sends your speech to Google Gemini, and answers out loud. A follow-up needs no new wake word for 30 seconds. | Real conversation, not fixed answers. | Works on the robot |
 | **Sees** | Describes what its camera sees when you ask, or when it wakes up. | A co-presenter that notices the room. | Works on the robot |
 | **Character** | A cheerful, cheeky three-year-old that tells clever jokes, answers the question first, and never mocks people. | A personality you can live with. | Works on the robot |

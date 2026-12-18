@@ -5,7 +5,7 @@ import random
 import threading
 import time
 import requests
-from . import config
+from . import choreography, config
 
 # Small gestures, as deltas from the stand pose (bus servo ids: right arm 6-8, left arm 14-16; legs 1-5 and 9-13).
 # Mirrored pairs (6/14, 7/15, 8/16) take opposite deltas so both arms do the same thing.
@@ -22,8 +22,6 @@ GESTURES = {
     "right_hand_up": {"arms": {"7": -90, "8": 60}},
 }
 # While a full-body action runs, the head sways (head servos are separate from the action files).
-DANCE_HEAD_SWAY = ({"yaw": 110}, {"yaw": -110}, {"yaw": 0, "pitch": -50})
-
 LEG_GESTURES = {   # only used when config.LEGS_ENABLED (calibrated against the IMU first)
     "weight_shift_left":  {"legs": {"1": 10, "5": 10, "9": 10, "13": 10}},
     "weight_shift_right": {"legs": {"1": -10, "5": -10, "9": -10, "13": -10}},
@@ -32,30 +30,6 @@ LEG_GESTURES = {   # only used when config.LEGS_ENABLED (calibrated against the 
 class RpcError(Exception):
     pass
 
-
-def plan_dance(step_cm, steps=2, radius_cm=5.0, max_drift_cm=2.5):
-    """The order of walking steps for the happy dance, or None if it cannot be done safely.
-    step_cm: the MEASURED distance of one run of each walking action, {"forward": 2.5, "back": 2.5, "left": 2.0, "right": 2.0}.
-    The plan is forward n times, back n, left n, right n. It starts with n = steps and lowers n until he never gets further than
-    radius_cm from where he started and ends within max_drift_cm of it. Missing or zero measurements give None: no guessing."""
-    names = ("forward", "back", "left", "right")
-    if any(not (step_cm or {}).get(d) or step_cm[d] <= 0 for d in names):
-        return None
-    for n in range(max(1, steps), 0, -1):
-        order = ["forward"] * n + ["back"] * n + ["left"] * n + ["right"] * n
-        x = y = 0.0
-        fits = True
-        for d in order:
-            if d == "forward": y += step_cm[d]
-            elif d == "back": y -= step_cm[d]
-            elif d == "left": x -= step_cm[d]
-            else: x += step_cm[d]
-            if abs(x) > radius_cm or abs(y) > radius_cm:
-                fits = False
-                break
-        if fits and abs(x) <= max_drift_cm and abs(y) <= max_drift_cm:
-            return order
-    return None
 
 class Motion:
     def __init__(self, rpc_url=None):
@@ -246,42 +220,55 @@ class Motion:
             self.do(g, hold=0.5, ms=900, during=during)
 
     def happy_dance(self, battery_percent=None):
-        """A dance on the spot at wake-up, made of the robot's OWN full-body action files (wave, a squat bounce, a twist), then one
-        walking step forward, back, left and right, with the head swaying the whole time. Each action runs ONCE and is given its
-        full time (the robot ignores a new action while one is running). It refuses unless it is switched on, the step lengths are
-        measured, the plan keeps him inside the radius, the battery is fine, and he is standing still. It stops at once if the body
-        tilts, or if stop() is called. Returns True if it finished."""
+        """The break dance at wake-up (see choreography.py): fast whole-body passages, then the floor. Each part runs ONCE.
+        It refuses unless it is switched on, the battery is fine and he is standing still. A fall or stop() ends it; the floor
+        part starts only if he is still on his feet. Returns True if it finished."""
         if not config.DANCE_ENABLED:
-            return False
-        plan = plan_dance(config.STEP_CM, config.DANCE_STEPS, config.DANCE_RADIUS_CM, config.DANCE_MAX_DRIFT_CM)
-        if plan is None:
-            self.last_error = "dance: measure the step lengths first (TONY_STEP_CM) or they are too long for the radius"
             return False
         if battery_percent is not None and battery_percent < config.DANCE_MIN_BATTERY:
             self.last_error = "dance: battery too low"
             return False
         if time.time() < self.disabled_until:
             return False
+        try:
+            parts = choreography.build()
+        except Exception as e:
+            self.last_error = "dance: could not build the routine (%s)" % e
+            return False
         if self.steady_posture(1.5) != "upright":
             self.last_error = "dance: not standing still and upright"
             return False
         self.cancel.clear()
         self.dancing = True
-        moves = list(config.DANCE_MOVES) + [(config.DANCE_ACTIONS[d], config.DANCE_STEP_PAUSE_SECONDS) for d in plan]
         try:
-            if not self._dance_ok():                      # already tilted: do not start at all
-                return False
-            for name, seconds in moves:
-                if self._dance_action(name, seconds) is False or not self._dance_ok():
+            for i, (name, seconds) in enumerate(parts):
+                if i and self.steady_posture(1.0) != "upright":
+                    self.last_error = "dance: not on his feet, so no floor moves"
                     return False
-            self.last_gesture = "happy dance"
+                if self.cancel.is_set():
+                    return False
+                with self.lock:
+                    self.body_moved = True
+                    self._rpc("RunAction", name, 1)
+                self.last_gesture = "break dance"
+                end, lying = time.monotonic() + seconds, 0
+                while time.monotonic() < end:
+                    if self.cancel.wait(min(0.6, max(0.0, end - time.monotonic()))):
+                        return False
+                    if i == 0:                                  # the floor part lies down on purpose
+                        lying = lying + 1 if self.posture() in ("front", "back", "side") else 0
+                        if lying >= 2:
+                            self.last_error = "dance: he fell, stopped"
+                            self._rpc("StopActionGroup", "stopActionGroup")
+                            return False
             return True
         finally:
             self.dancing = False
-            try:
-                self.neutral(700)
-            except RpcError:
-                pass
+            if not self.cancel.is_set():
+                try:
+                    self.neutral(700)
+                except RpcError:
+                    pass
 
     def perform(self, dance):
         """One dance or move from config.DANCES, run ONCE. Returns None when it finished, or a sentence saying why it stopped.
@@ -319,37 +306,3 @@ class Motion:
                         self.neutral(700)
                 except RpcError:
                     pass
-
-    def _dance_action(self, name, seconds):
-        """Run one of the robot's own actions ONCE (never 0, never a loop) and keep the head swaying until it has finished.
-        The next action must wait: the robot ignores a new action while one is still running."""
-        self.last_gesture = "dance " + name
-        with self.lock:
-            self.body_moved = True
-            self._rpc("RunAction", name, 1)
-        remaining, k = float(seconds), 0
-        while remaining > 0:
-            if self.cancel.is_set():
-                return False
-            with self.lock:
-                self._rpc("TonyPose", {"head": DANCE_HEAD_SWAY[k % len(DANCE_HEAD_SWAY)], "ms": 550})
-            k += 1
-            step = min(0.6, remaining)
-            time.sleep(step)
-            remaining -= step
-        return True
-
-    def _dance_ok(self):
-        """False if the dance was stopped or the body tilted; a tilt also stops the walking action and pauses fidgets for two minutes."""
-        if self.cancel.is_set():
-            return False
-        if not self.tilt_ok():
-            self.last_error = "dance: tilt too large, stopped"
-            self.disabled_until = time.time() + 120
-            try:
-                self._rpc("StopActionGroup", "stopActionGroup")
-            except RpcError:
-                pass
-            return False
-        return True
-

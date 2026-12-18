@@ -116,53 +116,12 @@ VENDOR_STOP_SECONDS = float(os.environ.get("TONY_VENDOR_STOP_SECONDS", "10"))
 VENDOR_SERVICES = [s.strip() for s in os.environ.get("TONY_VENDOR_SERVICES", "tonypi.service,joystick.service").split(",") if s.strip()]
 
 
-# Happy dance at wake-up (2026-12-17). Off until the length of one step has been measured on the real robot with a ruler.
-# TONY_DANCE=1 turns it on. TONY_STEP_CM gives the measured distance of ONE run of each walking action, for example
-# "forward=2.5,back=2.5,left=2.0,right=2.0". The dance refuses to start without all four numbers, and it plans its steps so that
-# E2 never ends up further than DANCE_RADIUS_CM from where he started (5 cm each way = a 10 cm square).
+# Break dance at wake-up (see choreography.py). TONY_DANCE=1 turns it on. It goes down to the floor, so he needs clear space.
 DANCE_ENABLED = os.environ.get("TONY_DANCE", "0") == "1"
-DANCE_STEPS = int(os.environ.get("TONY_DANCE_STEPS", "2"))                   # steps per direction, reduced to fit the radius
-DANCE_RADIUS_CM = float(os.environ.get("TONY_DANCE_RADIUS_CM", "5"))
-DANCE_MAX_DRIFT_CM = 2.5                                                      # where he must end up, from where he started
 DANCE_MIN_BATTERY = 35                                                        # no dancing on a low battery
-DANCE_STEP_PAUSE_SECONDS = float(os.environ.get("TONY_DANCE_PAUSE", "2.5"))   # wait after each step action, then check the tilt
-
-
-def _parse_cm(text):
-    out = {}
-    for part in (text or "").split(","):
-        if "=" in part:
-            k, v = part.split("=", 1)
-            try:
-                out[k.strip()] = float(v)
-            except ValueError:
-                pass
-    return out
-
-
-STEP_CM = _parse_cm(os.environ.get("TONY_STEP_CM", ""))
-# The robot's own walking actions, run ONE time each (never repeated). Numbers are the vendor's names for them.
-def _parse_moves(text):
-    """'wave=3.6,squat=1.4' -> [('wave', 3.6), ('squat', 1.4)]. Bad pieces are skipped."""
-    out = []
-    for part in (text or "").split(","):
-        if "=" in part:
-            name, sec = part.split("=", 1)
-            try:
-                if name.strip() and 0.3 <= float(sec) <= 6.0:
-                    out.append((name.strip(), float(sec)))
-            except ValueError:
-                pass
-    return out
-# The robot's OWN full-body action files (Hiwonder made them; each ends back in the stand pose), played one at a time, each ONCE.
-# The number is how long the action runs, in seconds, plus a small margin: the robot ignores a new action while one is still running.
-# The files were checked on 2026-12-17: wave 3.1 s, squat 1.0 s (one frame, needs stand_slow after it), stand_slow 1.0 s, twist 3.4 s.
-DANCE_MOVES = _parse_moves(os.environ.get("TONY_DANCE_MOVES", "wave=3.6,squat=1.4,stand_slow=1.4,twist=3.9"))
-DANCE_ACTIONS = {"forward": "1", "back": "2", "left": "3", "right": "4"}
-for _pair in os.environ.get("TONY_DANCE_ACTIONS", "").split(","):
-    if "=" in _pair:
-        _k, _v = _pair.split("=", 1)
-        DANCE_ACTIONS[_k.strip()] = _v.strip()
+# The factory action files the routine is cut from (read only), and E2's own folder where he keeps the result.
+VENDOR_ACTIONS_DIR = os.environ.get("TONY_VENDOR_ACTIONS", "/home/pi/TonyPi/ActionGroups")
+ROUTINE_DIR = os.path.join(DATA_DIR, "actions")
 
 # Venue Wi-Fi (see wifi.py). While no saved network is joined, E2 looks for one this often and joins the best one in range.
 WIFI_SEEK_SECONDS = int(os.environ.get("TONY_WIFI_SEEK_SECONDS", "10"))

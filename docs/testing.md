@@ -10,7 +10,7 @@ There are three layers:
 
 ## 1. Automated tests
 
-### E2's program (Python): 164 tests
+### E2's program (Python): 154 tests
 
 ```
 python robot/tests/test_tony.py
@@ -28,7 +28,7 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Clock step | 1 | A jump of the wall clock cannot cause a false 0 % or a shutdown |
 | Motion | 8 | The head-only session never commands the arms or legs, a tilt stops movement, stop returns to neutral |
 | Posture and get-up, Get-up flow | 10 | The right get-up for front and back, never for the side, never while carried, at most 3 tries, a fall must last before it counts |
-| Dance | 17 | The steps stay inside the radius, every action runs once and never loops, each action gets its full time, a tilt or a stop ends it, it refuses on a low battery |
+| Break dance | 7 | The routine is cut from the right pieces, each part runs once and never loops, a fall stops it before the floor part, stop ends it, it refuses on a low battery |
 | Dance requests | 8 | A dance from the app runs once, is refused when busy, low or not standing, and Stop or a fall ends the dance and the music |
 | Sleep | 3 | The camera turns off and on, and a wake word, a typed message or the app wakes it |
 | Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 34 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone is never repaired |

@@ -1,5 +1,7 @@
 package com.e1rahabok.tonypipro.ui
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.runtime.remember
 import com.e1rahabok.tonypipro.core.TonyDances
 import androidx.compose.runtime.rememberCoroutineScope
@@ -378,6 +380,7 @@ internal fun batteryConfirmText(state: BatteryState?): String? {
 }
 
 /** Tells E2 the battery was charged, or what the robot's display shows. E2 keeps the run-time ledger. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BatteryConfirm(session: RobotSession, battery: BatteryState?) {
     val scope = rememberCoroutineScope()
@@ -404,7 +407,7 @@ private fun BatteryConfirm(session: RobotSession, battery: BatteryState?) {
     }
 
     batteryConfirmText(battery)?.let { Text(it, fontSize = 12.sp, color = if (battery?.needsCheck == true || battery?.confirmed == false) WarnAmber else Brand.Muted) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SoftButton("Charged", onClick = { confirmCharged = true }, enabled = !busy, color = Brand.Violet, height = 32.dp)
         SoftButton("Set voltage", onClick = { voltsText = ""; problem = null; askVolts = true }, enabled = !busy, color = Brand.Violet, height = 32.dp)
     }

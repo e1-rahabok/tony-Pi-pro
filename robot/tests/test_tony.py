@@ -2,7 +2,7 @@ import io, os, sys, tempfile, unittest, time, json, threading
 from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["TONY_DATA"] = tempfile.mkdtemp()
-from tony import battery, brain, config, gemini, history as hist, memory, motion, photos, wifi, main as tmain
+from tony import battery, brain, choreography, config, gemini, history as hist, memory, motion, photos, wifi, main as tmain
 
 _orig_tony_init = tmain.Tony.__init__
 def _fresh_init(self, *a, **k):
@@ -268,103 +268,58 @@ class VendorServicesTests(unittest.TestCase):
         self.assertEqual(sorted(stops), ["joystick.service", "tonypi.service"])
         self.assertEqual(result, "stopped after a forced kill"); self.assertEqual(killed, {"joystick.service"})
 
-class DanceTests(unittest.TestCase):
-    """The happy dance: never without measured step lengths, never beyond the radius, never repeating, stops on tilt or stop."""
-    CM = {"forward": 2.0, "back": 2.0, "left": 2.0, "right": 2.0}
+def fake_factory(folder):
+    """Stand-in action files with the factory's table shape, long enough for the recipe. No factory data."""
+    import sqlite3
+    for name, n in (("dance2", 227), ("dance3", 182), ("sit_ups", 19)):
+        db = sqlite3.connect(os.path.join(folder, name + ".d6a"))
+        db.execute('CREATE TABLE ActionGroup ("Index" INTEGER PRIMARY KEY, Time INT, Servo1 INT, Servo2 INT)')
+        db.executemany("insert into ActionGroup values (?,?,?,?)", [(i + 1, 100, 500, i) for i in range(n)])
+        db.commit(); db.close()
 
+class BreakDanceTests(unittest.TestCase):
+    """The wake-up break dance: cut from the robot's own files, each part run once, no floor moves after a fall, stop ends it."""
     def setUp(self):
+        self.src = tempfile.mkdtemp(); self.out = tempfile.mkdtemp(); fake_factory(self.src)
         self.mo = motion.Motion("http://x/"); self.calls = []
         self.mo._rpc = lambda method, *p: self.calls.append((method, p)) or (True, [], method)
-        self.mo.steady_posture = lambda *a, **k: "upright"
-        self.p = [mock.patch("time.sleep"), mock.patch.object(config, "DANCE_ENABLED", True), mock.patch.object(config, "STEP_CM", dict(self.CM))]
+        self.mo.steady_posture = lambda *a, **k: "upright"; self.mo.posture = lambda v=None: "upright"; self.mo.neutral = lambda ms=800: None
+        self.build = choreography.build
+        self.p = [mock.patch.object(config, "DANCE_ENABLED", True),
+                  mock.patch.object(choreography, "build", lambda: [("../a", 0.05), ("../b", 0.05)])]
         for x in self.p: x.start()
     def tearDown(self):
         for x in self.p: x.stop()
-    def actions(self): return [c for c in self.calls if c[0] == "RunAction"]
-
-    def test_plan_two_steps_each_way_stays_inside_the_radius(self):
-        plan = motion.plan_dance(self.CM, 2, 5.0)
-        self.assertEqual(plan, ["forward"] * 2 + ["back"] * 2 + ["left"] * 2 + ["right"] * 2)
-    def test_plan_uses_fewer_steps_when_a_step_is_long(self):
-        self.assertEqual(motion.plan_dance({d: 3.5 for d in self.CM}, 2, 5.0), ["forward", "back", "left", "right"])
-    def test_plan_refuses_when_one_step_is_too_long_or_unmeasured(self):
-        self.assertIsNone(motion.plan_dance({d: 6.0 for d in self.CM}, 2, 5.0))
-        self.assertIsNone(motion.plan_dance({"forward": 2.0, "back": 2.0, "left": 2.0}, 2, 5.0))     # right missing
-        self.assertIsNone(motion.plan_dance({}, 2, 5.0)); self.assertIsNone(motion.plan_dance({d: 0 for d in self.CM}, 2, 5.0))
-    def test_plan_refuses_if_he_would_end_up_far_from_the_start(self):
-        self.assertIsNone(motion.plan_dance({"forward": 4.0, "back": 1.0, "left": 2.0, "right": 2.0}, 1, 5.0))
-    def test_off_by_default_and_without_measurements(self):
+    def runs(self): return [c[1] for c in self.calls if c[0] == "RunAction"]
+    def test_the_recipe_joins_the_pieces_into_two_files(self):
+        import sqlite3
+        parts = self.build(self.src, self.out)
+        self.assertEqual(len(parts), 2); self.assertTrue(parts[0][0].endswith("/e2_break_a"), parts)
+        rows = sqlite3.connect(os.path.join(self.out, "e2_break_a.d6a")).execute("select * from ActionGroup").fetchall()
+        self.assertEqual([r[0] for r in rows], list(range(1, 45)))                  # 11 + 33 frames, numbered again
+        self.assertEqual((rows[0][1], rows[11][1], rows[1][1]), (600, 600, 100))    # a slower first move at each join
+        self.assertEqual((rows[0][3], rows[11][3]), (28, 191))                      # the chosen pieces
+    def test_the_recipe_refuses_a_file_it_was_not_made_for(self):
+        with self.assertRaises(Exception): self.build(tempfile.mkdtemp(), self.out)
+    def test_off_unless_switched_on(self):
         with mock.patch.object(config, "DANCE_ENABLED", False):
-            self.assertFalse(self.mo.happy_dance()); self.assertEqual(self.calls, [])
-        with mock.patch.object(config, "STEP_CM", {}):
-            self.assertFalse(self.mo.happy_dance()); self.assertEqual(self.calls, []); self.assertIn("measure", self.mo.last_error)
-    def test_dance_runs_each_step_once_and_never_loops(self):
-        self.assertTrue(self.mo.happy_dance(80))
-        runs = self.actions(); self.assertEqual(len(runs), 12)
-        self.assertTrue(all(c[1][1] == 1 for c in runs), runs)                      # times is always 1, never 0
+            self.assertFalse(self.mo.happy_dance(80)); self.assertEqual(self.calls, [])
+    def test_each_part_runs_once_and_never_loops(self):
+        self.assertTrue(self.mo.happy_dance(80)); self.assertEqual(self.runs(), [("../a", 1), ("../b", 1)])
     def test_no_dance_on_low_battery_or_when_not_upright(self):
-        self.assertFalse(self.mo.happy_dance(20)); self.assertEqual(self.actions(), [])
-        self.mo.steady_posture = lambda *a, **k: "front"
-        self.assertFalse(self.mo.happy_dance(80)); self.assertEqual(self.actions(), [])
-    def test_tilt_during_a_step_stops_the_dance_and_pauses_fidgets(self):
-        self.mo.baseline = [0.0, 0.0, 1.0]; state = {"stepped": False}
-        orig = self.mo._rpc
-        def rpc(method, *p):
-            if method == "RunAction": state["stepped"] = True
-            return orig(method, *p)
-        self.mo._rpc = rpc
-        self.mo.imu = lambda: [0.6, 0.0, 0.8] if state["stepped"] else [0.0, 0.0, 1.0]      # fine until the first step, then tilted
-        self.assertFalse(self.mo.happy_dance(80))
-        self.assertEqual(len(self.actions()), 1)                                    # first step, then stopped
-        self.assertIn("StopActionGroup", [c[0] for c in self.calls]); self.assertGreater(self.mo.disabled_until, time.time())
-    def test_tilt_before_the_first_step_means_no_steps_at_all(self):
-        self.mo.baseline = [0.0, 0.0, 1.0]; self.mo.imu = lambda: [0.6, 0.0, 0.8]
-        self.assertFalse(self.mo.happy_dance(80)); self.assertEqual(self.actions(), [])
-    def test_stop_during_the_dance_ends_it(self):
-        orig = self.mo._rpc
-        def rpc(method, *p):
-            r = orig(method, *p)
-            if method == "RunAction": self.mo.cancel.set()      # what stop() does first, from another thread
-            return r
-        self.mo._rpc = rpc
-        self.assertFalse(self.mo.happy_dance(80)); self.assertEqual(len(self.actions()), 1)
-    def poses(self): return [c[1][0] for c in self.calls if c[0] == "TonyPose"]
-    def test_full_body_moves_come_first_then_the_walking_steps_all_with_times_one(self):
-        self.assertTrue(self.mo.happy_dance(80))
-        runs = self.actions()
-        self.assertEqual([c[1][0] for c in runs][:4], ["wave", "squat", "stand_slow", "twist"])
-        self.assertEqual([c[1][0] for c in runs][4:], ["1", "1", "2", "2", "3", "3", "4", "4"])
-        self.assertTrue(all(c[1][1] == 1 for c in runs))
-    def test_each_action_gets_its_full_time_because_the_robot_ignores_a_new_one_while_busy(self):
-        order = []
-        orig = self.mo._rpc
-        def rpc(method, *p):
-            order.append((method, p)); return orig(method, *p)
-        self.mo._rpc = rpc
-        with mock.patch("time.sleep", lambda s: order.append(("sleep", s))):
-            self.mo.happy_dance(80)
-        wanted = dict(config.DANCE_MOVES)
-        runs = [i for i, (m, p) in enumerate(order) if m == "RunAction"]
-        for a, b in zip(runs, runs[1:] + [len(order)]):
-            name = order[a][1][0]
-            waited = sum(x[1] for x in order[a:b] if x[0] == "sleep")
-            self.assertGreaterEqual(waited + 1e-6, wanted.get(name, config.DANCE_STEP_PAUSE_SECONDS), name)
-    def test_the_head_sways_during_every_action_and_the_arms_are_never_commanded_by_us(self):
-        self.assertTrue(self.mo.happy_dance(80))
-        self.assertGreaterEqual(len(self.poses()), 12)
-        self.assertTrue(all("arms" not in p and "legs" not in p and "head" in p for p in self.poses()))
-    def test_the_full_moves_can_be_switched_off_leaving_only_the_steps(self):
-        with mock.patch.object(config, "DANCE_MOVES", []):
-            self.assertTrue(self.mo.happy_dance(80))
-        self.assertEqual([c[1][0] for c in self.actions()], ["1", "1", "2", "2", "3", "3", "4", "4"])
-    def test_move_list_from_the_environment_is_parsed_and_bad_pieces_are_skipped(self):
-        self.assertEqual(config._parse_moves("wave=3.6, squat=1.4,bad,x=abc,zero=0,twist=3.9"), [("wave", 3.6), ("squat", 1.4), ("twist", 3.9)])
-    def test_no_neutral_stand_pose_between_actions(self):
-        self.mo.happy_dance(80)
-        self.assertLessEqual([c[0] for c in self.calls].count("TonyNeutral"), 1)       # only the final one
-    def test_stop_sets_the_cancel_flag_and_ends_a_running_step(self):
-        self.mo.dancing = True; self.mo.stop()
-        self.assertTrue(self.mo.cancel.is_set()); self.assertIn("StopActionGroup", [c[0] for c in self.calls])
+        self.assertFalse(self.mo.happy_dance(20))
+        self.mo.steady_posture = lambda *a, **k: "front"; self.assertFalse(self.mo.happy_dance(80))
+        self.assertEqual(self.runs(), [])
+    def test_a_fall_stops_it_before_the_floor_part(self):
+        self.mo.posture = lambda v=None: "front"
+        with mock.patch.object(choreography, "build", lambda: [("../a", 5), ("../b", 5)]):
+            self.assertFalse(self.mo.happy_dance(80))
+        self.assertEqual(self.runs(), [("../a", 1)]); self.assertIn("StopActionGroup", [c[0] for c in self.calls])
+    def test_stop_ends_it(self):
+        with mock.patch.object(choreography, "build", lambda: [("../a", 30), ("../b", 30)]):
+            t = threading.Timer(0.1, self.mo.stop); t.start()
+            self.assertFalse(self.mo.happy_dance(80)); t.join()
+        self.assertEqual(self.runs(), [("../a", 1)])
 
 class LedgerTests(unittest.TestCase):
     """The battery record. A restart of E2 once reset the estimate to full while the pack was already low, and it ran flat."""

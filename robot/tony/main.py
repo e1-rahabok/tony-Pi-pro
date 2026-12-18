@@ -521,7 +521,7 @@ class Tony:
         if config.DANCE_ENABLED:
             def dance_job():
                 try:
-                    self.event("state", "happy dance")
+                    self.event("state", "break dance")
                     self.motion.happy_dance(self.pct())
                 except Exception as e:
                     self.event("error", "dance failed: %s" % e)
@@ -541,7 +541,7 @@ class Tony:
             line = "Good %s! I am awake and ready." % time_of_day()
         self.say(line or "Good %s! I am awake and ready." % time_of_day())
         if dance is not None:
-            dance.join(timeout=25)
+            dance.join(timeout=30)
         if self.ledger.needs_check:
             self.event("battery", "last run ended low or without a clean stop; asking if he was charged")
             self.say("My battery was low when I last slept. Did you charge me? Please say: I am charged.", quiet_ok=True)

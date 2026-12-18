@@ -57,7 +57,7 @@ stateDiagram-v2
 1. **Starts alone.** `tony.service` starts at boot.
 2. **Gets up.** E2 reads the tilt sensor. If the robot lies on its front or back, it runs the factory get-up action for that side. It tries at most 3 times in 10 minutes, and only when the robot lies still. It never tries while you carry the robot.
 3. **Looks around.** It turns its head left, right and ahead and takes a picture each time.
-4. **Greets.** At the same time it does a short dance and speaks. The dance uses the factory actions wave, squat, stand and twist, then four single steps (forward, back, left, right), with the head swaying throughout. It says one short line about what it saw. It greets you by name if it knows your face.
+4. **Greets.** At the same time it does a break dance and speaks: fast moves with arms and legs together, then down to the floor and up again, about 22 seconds. E2 cuts the routine from the factory action files on the robot (`robot/tony/choreography.py`). It says one short line about what it saw. It greets you by name if it knows your face.
 5. **Waits and listens.** The voice module hears the wake word "Hello Hiwonder". E2 records what you say, sends it to Gemini, and speaks the answer. For 30 seconds after an answer you can speak again without the wake word.
 6. **Sleeps.** After 3 quiet minutes the camera goes off and the fidgets stop. The robot keeps standing. The wake word, a typed message or the app's Wake button wakes it.
 7. **Shuts down in steps.** See "Battery" below.
@@ -76,7 +76,7 @@ stateDiagram-v2
 - In place only. The head moves a little. Arms and legs stay off unless you switch them on.
 - Every movement is limited again inside the robot code, and a tilt stops it.
 - **No action ever loops.** The repeat count is never `0`, because a looping action keeps going if the connection drops.
-- One factory step moves the robot about 2.5 cm. The wake-up dance moves it a few centimetres at most.
+- The wake-up dance goes down to the floor, so he needs clear, flat space. A fall stops it, and the floor part starts only if he is still on his feet.
 - **Dances you ask for** (the app's Dance button) are the factory's four dances with music and a few short moves. They swing the arms and legs widely, so give him clear space. E2 starts one only when he is idle, standing still and the battery is high enough. It runs once. While it runs he does not listen for the wake word, because of the music. Stop ends it, and so does a fall.
 
 ### Battery

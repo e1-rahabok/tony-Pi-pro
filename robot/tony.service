@@ -13,14 +13,8 @@ Environment=XDG_RUNTIME_DIR=/run/user/1000
 Environment=TONY_DATA=/home/pi/tony_data
 # Files E2 writes (chat history, the photo token, recordings) are readable by the pi user only.
 UMask=0077
-# Measured on the real robot, on a wood floor: ten forward runs went about 29 cm, so one run is about 2.9 cm. Ten back runs
-# returned to the start line but the robot ended turned about 30 degrees to the right. Left and right (2.5 cm) are the owner's earlier
-# measurement with the vendor app and have not been re-measured through RunAction yet.
-# The wake-up dance: one step forward, back, left and right (about 10 seconds), with two wiggles. It stays within 3 cm of the start.
-Environment=TONY_STEP_CM=forward=2.9,back=2.9,left=2.5,right=2.5
+# The break dance at wake-up: fast moves, then down to the floor and up again. 1 = on, 0 = off.
 Environment=TONY_DANCE=1
-Environment=TONY_DANCE_STEPS=1
-Environment=TONY_DANCE_PAUSE=1.8
 ExecStartPre=/bin/sleep 20
 ExecStart=/usr/bin/python3 -m tony
 Restart=on-failure

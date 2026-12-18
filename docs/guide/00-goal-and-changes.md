@@ -43,7 +43,7 @@ We did **not** write a robot from nothing. The factory software already moves th
 | **E2's own program** (`tony.service`) | A Python program that starts at power-on. It decides when to speak, move, sleep and shut down. | We can change E2 without touching the factory software. |
 | **Gets up by itself** | A tilt sensor tells E2 if he is lying on his front or back. He runs the factory "stand up" move. | A robot that falls over should not wait for a person. At most 3 tries in 10 minutes. |
 | **Looks around, then says hello** | He looks left, right and ahead, takes a picture each time, then says one short, funny sentence about what he saw. | Like a person waking up and taking in the room. |
-| **Happy dance on the spot** | The robot's own wave, squat and twist, then one step forward, back, left and right, with the head swaying. It happens while he says hello. About 18 seconds, never further than 5 cm from where he started. | He should wake up happy and show that he can move. |
+| **Break dance at wake-up** | Fast moves with arms and legs together, then down to the floor and up again, cut from the robot's own action files. It happens while he says hello. About 22 seconds. | He should wake up happy and show what he can do. |
 | **Dance button** | The factory's four music dances and a few short moves, started from the app. One at a time, with Stop. | A class can see him dance without voice commands. |
 | **Personality** | A "character sheet" tells Gemini: be a happy three-year-old with grown-up knowledge, tell clever jokes, answer the question first. | Makes him pleasant to be near. |
 | **Conversation that stays open** | After the wake word, he listens for 30 seconds. You can ask again with no wake word. | Saying "Hello Hiwonder" every time is tiring. |
@@ -131,7 +131,7 @@ The last step cannot be proven. A robot that is off cannot say "I am off". The w
 
 ## What we did **not** do
 
-- E2's own arm moves are off. The head and the short wake-up dance (factory wave, squat and twist, plus four single steps) have run on the real robot. Left and right step lengths are a measurement made with the factory app, and were not re-measured through E2.
+- E2's own arm moves are off. The head has run on the real robot. The wake-up break dance has not yet been watched on the real robot.
 - Streaming, real-time voice (no pauses) is not built. A reply takes about 5 to 7 seconds.
 - A second custom wake word ("Hi E2") is not working. The voice module only knows "Hello Hiwonder".
 - Wi-Fi for a new place (hotel, office) is built: saved networks in an order, a Wi-Fi screen in the app, and a watchdog on the robot ([chapter 13](13-venue-wifi.md)). The seeking, the repair and the phone-hotspot join have not been tested on a real failure.

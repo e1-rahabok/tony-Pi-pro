@@ -11,7 +11,7 @@ A TonyPi Pro has strong little motors. A fall can break a servo. A pinched finge
 1. **Put the robot on its stand, feet off the ground, for any test that can move it.** Do this for every new motion.
 2. **Never run an action that repeats forever.** An action with a repeat count of `0` keeps going if the phone drops. The app and E2 never send it.
 3. **Keep the Stop button in reach.** In the app it is always at the bottom of the screen. Saying "stop" also works.
-4. **Test arms and legs last.** E2 moves only the **head** by default. Arms need `TONY_ARMS=1`. Legs need `TONY_LEGS=1`. Both are off. The happy dance (walking steps) needs `TONY_DANCE=1` and measured step lengths ([chapter 7](07-e2-on-the-robot.md)). Test it on a flat floor with space around it, with you beside the robot.
+4. **Test arms and legs last.** E2 moves only the **head** by default. Arms need `TONY_ARMS=1`. Legs need `TONY_LEGS=1`. Both are off. The break dance needs `TONY_DANCE=1` and clear space ([chapter 7](07-e2-on-the-robot.md)). Test it on a flat floor with space around it, with you beside the robot.
 5. **Keep it away from edges.** A robot that stands on a table can walk or fall off.
 6. **Do not switch it off at the power switch while it runs.** Use the app's **Shut down**, or `sudo poweroff` over SSH. Wait for the lights to go out.
 7. **Charge with the robot switched off.**
@@ -68,7 +68,7 @@ We tested things in three ways: with unit tests on a laptop, with the pretend ro
 | Clean shutdown steps | yes | yes | **ran to the end twice. The robot stopped answering 23 s and 6 s after the command, with the slow factory services stopped. The last boot's log was not read** |
 | Sleep after 3 quiet minutes, wake | yes | partly | **he fell asleep on the real robot. Waking was not re-checked** |
 | 30-second follow-up without the wake word | yes | n/a | **not yet watched on the robot** |
-| Happy dance (wave, squat, twist, four single steps, head sway) | yes (planner, limits, stop, tilt) | n/a | **ran on the real robot: finished, stayed upright, no error. Forward and back measured (2.9 cm); left and right not re-measured** |
+| Break dance at wake-up (fast passages, then the floor) | yes (recipe, limits, fall, stop) | n/a | **the routine builds on the real robot; not yet watched running** |
 | Arms and legs (single gestures) | no | no | **never run** |
 | Face enrolment | partly | no | **not run** |
 | Foldable half-fold postures | no | no | **not run** |
