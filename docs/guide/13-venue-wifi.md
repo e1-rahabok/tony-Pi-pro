@@ -2,7 +2,7 @@
 
 A robot like this travels. It lives at home, goes to an office and goes to a hotel. Each place has its own Wi-Fi. This chapter explains how E2 handles that.
 
-**Status:** the saved networks, the order, the watchdog's reporting and the seeking run on the real robot. When we dropped the home network on purpose, E2 joined it again in about 14 seconds. The repair and the phone-hotspot join are tested on a laptop with a pretend `nmcli`, and have not run on a real failure. See [what is not tested yet](#what-is-not-tested-yet).
+**Status:** the saved networks, the order, the watchdog's reporting and the seeking run on the real robot. When we dropped the home network on purpose, E2 joined it again in about 14 seconds. He also joined again by himself after a real drop, where the mesh router pushed him off. The repair and the phone-hotspot join are tested on a laptop with a pretend `nmcli`, and have not run on a real failure. See [what is not tested yet](#what-is-not-tested-yet).
 
 ## The problem we found
 
@@ -122,7 +122,7 @@ If the hotspot does not work, plug in a network cable. That is the way back in.
 
 ## What is not tested yet
 
-- The seeking was tested on the real robot for the home network only. The repair (joined, but no address) has not run on a real failure. Both are also tested against a pretend `nmcli` on a laptop (the Wi-Fi tests in `robot/tests/test_tony.py`).
+- The seeking has run on the real robot for the home network only. The repair (joined, but no address) has not run on a real failure. Both are also tested against a pretend `nmcli` on a laptop (the Wi-Fi tests in `robot/tests/test_tony.py`).
 - E2 stays on the network he joined while it works. He does not move to a better one. If you bring him home while your phone hotspot is still on, he stays on the hotspot and uses your mobile data. Switch the hotspot off at home.
 - Joining a phone hotspot has not been tested on the robot.
 - One reboot with `wifi.service` turned off brought the robot back on its home Wi-Fi by itself. One boot proves little, because the old failures came and went. Keep a network cable ready as a way back in when you test.
