@@ -98,7 +98,7 @@ fun WifiScreen(session: RobotSession, onBack: () -> Unit) {
             val nearby = @Composable {
                 NearbyCard(scan, info, busy > 0, onScan = { rescan() }, onPick = { joinNet = it })
             }
-            val help = @Composable { HelpCard(info) }
+            val help = @Composable { HelpCard() }
 
             if (wide) {
                 Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -157,11 +157,6 @@ private fun NowCard(info: WifiInfo?) {
             SectionLabel("NOW")
             when {
                 info == null -> Text("Loading...", color = Brand.Muted, fontSize = 13.sp)
-                info.mode == "hotspot" -> {
-                    Text("E2 is making its own Wi-Fi network for setup.", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Network name: ${info.hotspot.ssid}", fontSize = 13.sp)
-                    if (info.hotspot.password.isNotBlank()) Text("Password: ${info.hotspot.password}", fontSize = 13.sp)
-                }
                 info.connected && info.mode == "client" -> {
                     Text(info.ssid.ifBlank { "Joined" }, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     SignalBar(info.signal)
@@ -271,21 +266,16 @@ private fun NearbyCard(scan: WifiScan?, info: WifiInfo?, busy: Boolean, onScan: 
 }
 
 @Composable
-private fun HelpCard(info: WifiInfo?) {
+private fun HelpCard() {
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionLabel("AT A NEW PLACE")
             Text(
-                "If E2 has no usable Wi-Fi for about two and a half minutes, and no network cable is plugged in, it makes its own network named E2-xxxx. " +
-                    "Join it with your phone, open this app and add the venue Wi-Fi here.",
+                "Save your phone hotspot here once, while E2 is on your home Wi-Fi, and mark it Phone hotspot. " +
+                    "At a new place, switch the hotspot on. E2 looks for it every 10 seconds and joins it by himself. " +
+                    "This phone is on the same network then, so this app finds him.",
                 fontSize = 13.sp,
             )
-            val h = info?.hotspot
-            if (h != null && h.ssid.isNotBlank()) {
-                Text("Setup network name: ${h.ssid}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                if (h.password.isNotBlank()) Text("Setup password: ${h.password}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("Write these down before you travel.", fontSize = 12.sp, color = Brand.Muted)
-            }
         }
     }
 }

@@ -31,7 +31,7 @@ The Gradle project is at the repository root: `:core` (Kotlin with no Android co
 - **Keep private details out of the repository.** This covers code, tests, docs, screenshots and commit messages. The repository is public.
   - Never commit keys, tokens or passwords of any kind.
   - Never commit the names of the owner's Wi-Fi networks or phone hotspot. Use `Home_Wifi_Name` and `Phone_Hotspot`.
-  - Never commit real IP or MAC addresses, or the robot's serial number. Use `192.168.1.x`, or `10.42.0.1` for the robot's own hotspot.
+  - Never commit real IP or MAC addresses, or the robot's serial number. Use `192.168.1.x`.
   - Never commit E2's Google address, photos from the robot's camera, recordings, chat history, or folder names that hold the owner's user name. The commit author line is the only place the owner's email appears.
   - Look at every screenshot before you commit it. Take them from the pretend robot when you can.
   - Run `bash tools/check_private.sh --all` before you push. A git hook runs it on every commit (`bash tools/check_private.sh --install` sets it up). The owner's own private words go in the ignored file `.private-words`.

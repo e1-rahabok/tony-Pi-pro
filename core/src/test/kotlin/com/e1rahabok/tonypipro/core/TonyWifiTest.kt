@@ -32,8 +32,7 @@ class TonyWifiTest {
             "saved":[{"name":"HomeNet","active":true},{"name":"Phone hotspot","active":false}],"extra":1}""",
         )
         assertTrue(i.connected); assertEquals("HomeNet", i.ssid); assertEquals(72, i.signal); assertEquals("client", i.mode)
-        assertEquals("E2-4F3A", i.hotspot.ssid); assertEquals(2, i.saved.size); assertTrue(i.saved[0].active)
-        assertFalse(i.hotspot.toString().contains("abcd1234ef"))
+        assertEquals(2, i.saved.size); assertTrue(i.saved[0].active)   // the old "hotspot" field in the JSON is ignored
     }
 
     @Test

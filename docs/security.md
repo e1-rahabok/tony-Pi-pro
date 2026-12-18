@@ -24,7 +24,6 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 
 - The camera picture, live (`:8080`, `:9040/video`, `:9040/snapshot.jpg`).
 - What E2 heard and said (`/status`, `/transcript`) and the saved chat of earlier runs (`/sessions/<id>/chat`).
-- E2's own hotspot name **and password**. `GET /wifi` returns them. The app uses this to show them to you.
 - The names of the saved Wi-Fi networks. Passwords of saved networks are never sent back.
 - Battery, CPU, Wi-Fi signal, which services run, and the Gemini counts.
 
@@ -61,7 +60,6 @@ None of these is in this repository. Your home Wi-Fi name is private too. Exampl
 |---|---|---|
 | Gemini key | `/etc/tonypi/gemini.env` on the robot | root. systemd loads it into E2's environment, so a program running as `pi` can read it from there |
 | Saved Wi-Fi names and passwords, and hotspot passwords | NetworkManager's files, `/etc/NetworkManager/system-connections/` | root |
-| E2's own hotspot password | `hotspot_password` in E2's data folder | the `pi` user (mode 600) |
 | Google Photos token | `google_token.json` in E2's data folder | the `pi` user (mode 600). It is copied over SSH by the deploy script, once |
 | Chat history, last recording | `history.db`, `tony.db`, `last_listen.wav` in E2's data folder | the `pi` user. The history file holds conversations and is never committed |
 
@@ -75,7 +73,7 @@ This repository is public. Anything committed can be read by anyone, and git kee
 |---|---|---|
 | Keys, tokens and passwords | Nothing. They stay on the robot (see above) | They give access |
 | The names of your Wi-Fi networks and your phone's hotspot | `Home_Wifi_Name`, `Phone_Hotspot` | A network name can be looked up on public maps of Wi-Fi networks, and so can show where you live |
-| Real IP addresses of the robot, phone, laptop or router | `192.168.1.x`, or `10.42.0.1` for the robot's own hotspot | A private address is low risk alone. It still shows how your network is laid out, and a reader never needs it |
+| Real IP addresses of the robot, phone, laptop or router | `192.168.1.x` | A private address is low risk alone. It still shows how your network is laid out, and a reader never needs it |
 | MAC addresses and the robot's serial number | Made-up values | They identify one device |
 | E2's Google address and your other accounts | Nothing | They invite phishing and sign-in attempts. The commit author line is the only place the owner's email appears |
 | Photos from the robot's camera, recordings, chat history, names of people E2 met | The pretend robot's fake data | They show your home and the people in it |
@@ -129,6 +127,5 @@ This is not a security audit.
 ## Ideas we have not built
 
 - A shared secret for E2's port 9040 (a header the app sends).
-- Turning off `GET /wifi` returning the hotspot password, or showing it only on the robot's own screen.
 - Putting the history in an encrypted file.
 - A way to turn the factory ports off when the robot is on a network you do not own.

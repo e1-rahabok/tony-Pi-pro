@@ -575,7 +575,7 @@ class WifiTests(unittest.TestCase):
         self.assertIn("Hotel", self.nm.saved); self.assertEqual(self.nm.active, "Home")
         self.assertFalse(any(c[:2] == ["con", "up"] for c in self.nm.calls))
     def test_bad_names_and_passwords_are_refused_before_nmcli_is_called(self):
-        for ssid, pw in (("", "x" * 10), ("a" * 33, "x" * 10), ("ok", "short"), ("ok", "x" * 64), ("E2-hotspot", "x" * 10), ("a\nb", "x" * 10)):
+        for ssid, pw in (("", "x" * 10), ("a" * 33, "x" * 10), ("ok", "short"), ("ok", "x" * 64), ("a\nb", "x" * 10)):
             with self.assertRaises(wifi.WifiError): self.w.add(ssid, pw)
         self.assertEqual(self.nm.calls, [])
     def test_an_open_network_needs_no_password(self):
@@ -610,34 +610,34 @@ class WifiTests(unittest.TestCase):
     def test_snapshot_never_contains_a_saved_network_password(self):
         self.w.add("Hotel", "pass12345")
         self.assertNotIn("pass12345", repr(self.w.snapshot()))
-    def test_hotspot_password_is_made_once_and_kept(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d):
-            a = self.w.hotspot_password(); b = self.w.hotspot_password()
-            self.assertEqual(a, b); self.assertGreaterEqual(len(a), 8)
-            self.assertEqual(oct(os.stat(os.path.join(d, "hotspot_password")).st_mode & 0o777), "0o600") if os.name != "nt" else None
+    def test_a_new_network_never_stops_retrying(self):
+        self.w.add("Hotel", "pass12345")
+        add = next(c for c in self.nm.calls if c[:2] == ["con", "add"])
+        self.assertEqual(add[add.index("connection.autoconnect-retries") + 1], "0")
+    def test_prepare_removes_the_old_own_network_and_sets_retry_forever(self):
+        self.nm.hotspot = True; self.w.add("Phone", "pass12345")
+        self.w.prepare()
+        self.assertTrue(any(c[:4] == ["con", "delete", "id", "E2-hotspot"] for c in self.nm.calls))
+        modified = [c[3] for c in self.nm.calls if c[:2] == ["con", "modify"] and "connection.autoconnect-retries" in c]
+        self.assertEqual(sorted(modified), ["Home", "Phone"])
 
 class WifiWatchTests(unittest.TestCase):
     def setUp(self):
         self.nm = FakeNm(connected=False); self.probe = FakeProbe(); self.w = wifi.Wifi(run=self.nm, probe=self.probe)
         self.t = mock.Mock(); self.t.quit = threading.Event()
         self.watch = wifi.Watch(self.t, self.w)
-        self.p = mock.patch.object(config, "WIFI_FALLBACK_SECONDS", 90); self.p.start()
+        self.p = mock.patch.object(config, "WIFI_HELP_SECONDS", 90); self.p.start()
     def tearDown(self): self.p.stop()
-    def test_hotspot_starts_only_after_the_wait_and_only_once(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d):
-            self.watch.step(0.0); self.assertFalse(self.nm.hotspot)
-            self.watch.step(60.0); self.assertFalse(self.nm.hotspot)
-            self.watch.step(91.0); self.assertTrue(self.nm.hotspot)
-            self.t.voice.speak.assert_called_once()
-            self.nm.hotspot = False; self.watch.step(200.0); self.assertFalse(self.nm.hotspot)   # not again
-    def test_a_short_drop_does_not_start_the_hotspot(self):
+    def test_he_asks_for_the_phone_hotspot_only_after_the_wait_and_only_once(self):
+        self.watch.step(0.0); self.t.voice.speak.assert_not_called()
+        self.watch.step(60.0); self.t.voice.speak.assert_not_called()
+        self.watch.step(91.0); self.t.voice.speak.assert_called_once()
+        self.assertIn("phone hotspot", self.t.voice.speak.call_args[0][0])
+        self.watch.step(200.0); self.t.voice.speak.assert_called_once()      # not again
+    def test_a_short_drop_is_not_announced(self):
         self.watch.step(0.0); self.nm.connected = True; self.watch.step(10.0)
         self.nm.connected = False; self.watch.step(20.0); self.watch.step(100.0)
-        self.assertFalse(self.nm.hotspot)
-    def test_switched_off_by_the_setting(self):
-        with mock.patch.object(config, "WIFI_HOTSPOT_ENABLED", False):
-            self.watch.step(0.0); self.watch.step(500.0)
-        self.assertFalse(self.nm.hotspot)
+        self.t.voice.speak.assert_not_called()
 
 class WifiStepsTests(unittest.TestCase):
     def setUp(self):
@@ -674,9 +674,6 @@ class WifiStepsTests(unittest.TestCase):
         self.w.steps(deep=True); self.probe.calls = 0
         r = self.w.steps(deep=False)
         self.assertEqual(r["failed"], ""); self.assertEqual(self.probe.calls, 0)
-    def test_hotspot_mode_has_no_steps(self):
-        self.nm.hotspot = True
-        r = self.w.steps(); self.assertEqual(r["steps"], []); self.assertEqual(r["mode"], "hotspot")
     def test_snapshot_carries_the_steps_and_the_kind_of_each_network(self):
         self.w.add("Hotel", "pass12345", kind="phone")
         sn = self.w.snapshot()
@@ -723,8 +720,7 @@ class WifiRepairTests(unittest.TestCase):
         self.assertTrue(any("Address given" in m for k, m in self.events))
     def test_repairs_are_at_most_once_a_minute_and_three_in_ten_minutes(self):
         self.nm.address = False
-        with mock.patch.object(config, "WIFI_HOTSPOT_ENABLED", False):
-            self.run_for(0, 590)
+        self.run_for(0, 590)
         self.assertEqual(len(self.ups()), 3)
         self.assertTrue(any("did not help" in m for k, m in self.events))
     def test_recovery_is_announced_once(self):
@@ -733,20 +729,26 @@ class WifiRepairTests(unittest.TestCase):
     def test_internet_alone_failing_is_reported_but_never_repaired(self):
         self.probe.inet = False; self.run_for(0, 400)
         self.assertEqual(self.ups(), []); self.assertTrue(any("Internet reached" in m for k, m in self.events))
-    def test_hotspot_waits_for_the_fallback_time_and_a_cable_prevents_it(self):
-        self.nm.address = False
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d), mock.patch.object(config, "WIFI_FALLBACK_SECONDS", 150):
-            self.run_for(0, 135); self.assertFalse(self.nm.hotspot)
-            self.run_for(150, 165); self.assertTrue(self.nm.hotspot)
-    def test_a_cable_means_no_hotspot_but_the_wifi_is_still_repaired(self):
+    def test_a_cable_means_no_voice_help_but_the_wifi_is_still_repaired(self):
         self.nm.address = False; self.nm.wired = True
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d):
-            self.run_for(0, 400)
-        self.assertFalse(self.nm.hotspot); self.assertGreaterEqual(len(self.ups()), 1)
-    def test_not_joined_asks_linux_for_the_best_network(self):
-        self.nm.connected = False; self.nm.in_scan = ["Home"]
-        self.run_for(0, 60)
-        self.assertTrue(any(c[:3] == ["dev", "connect", "wlan0"] for c in self.nm.calls))
+        self.run_for(0, 400)
+        self.t.voice.speak.assert_not_called(); self.assertGreaterEqual(len(self.ups()), 1)
+    def test_a_saved_network_that_appears_is_joined_within_the_seek_time(self):
+        self.nm.connected = False; self.nm.in_scan = []
+        self.run_for(0, 60); self.assertEqual(self.ups(), [])
+        self.nm.in_scan = ["Home"]; self.run_for(75, 90)
+        self.assertEqual(self.ups()[0][3], "Home"); self.assertTrue(any("I can see Home" in m for k, m in self.events))
+    def test_seeking_has_no_limit(self):
+        self.nm.connected = False; self.nm.in_scan = ["Home"]; self.nm.fail_up = {"Home"}
+        self.run_for(0, 1800)
+        self.assertGreater(len(self.ups()), 50)
+        self.assertFalse(any("did not help" in m for k, m in self.events))
+    def test_the_highest_priority_network_in_range_is_joined_first(self):
+        self.nm.saved.append("Phone"); self.nm.priority = {"Home": 100, "Phone": 50}
+        self.nm.connected = False; self.nm.in_scan = ["Phone", "Home"]
+        self.run_for(0, 20); self.assertEqual(self.ups()[0][3], "Home")
+        self.nm.calls.clear(); self.nm.connected = False; self.nm.in_scan = ["Phone"]; self.run_for(40, 60)
+        self.assertEqual(self.ups()[0][3], "Phone")
     def test_nothing_happens_while_switching(self):
         self.nm.address = False; self.w.switching = True
         self.run_for(0, 300); self.assertEqual(self.ups(), [])

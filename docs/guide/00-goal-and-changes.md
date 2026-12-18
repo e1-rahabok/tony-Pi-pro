@@ -133,6 +133,6 @@ The last step cannot be proven. A robot that is off cannot say "I am off". The w
 - E2's own arm moves are off. The head and the short wake-up dance (factory wave, squat and twist, plus four single steps) have run on the real robot. Left and right step lengths are a measurement made with the factory app, and were not re-measured through E2.
 - Streaming, real-time voice (no pauses) is not built. A reply takes about 5 to 7 seconds.
 - A second custom wake word ("Hi E2") is not working. The voice module only knows "Hello Hiwonder".
-- Wi-Fi for a new place (hotel, office) is built: saved networks in an order, a Wi-Fi screen in the app, and a watchdog on the robot ([chapter 13](13-venue-wifi.md)). The repair, the hotspot fallback and the phone-hotspot join have not been tested on a real failure.
+- Wi-Fi for a new place (hotel, office) is built: saved networks in an order, a Wi-Fi screen in the app, and a watchdog on the robot ([chapter 13](13-venue-wifi.md)). The seeking, the repair and the phone-hotspot join have not been tested on a real failure.
 
 Next: [1. The big picture](01-big-picture.md).

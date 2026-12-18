@@ -73,7 +73,7 @@ We tested things in three ways: with unit tests on a laptop, with the pretend ro
 | Face enrolment | partly | no | **not run** |
 | Foldable half-fold postures | no | no | **not run** |
 | Narrow (folded) layout | no | no | **not looked at** |
-| Wi-Fi setup for a new place (five steps, kinds, watchdog) | yes | partly (pretend robot) | **saved networks and priorities set on the robot, and the watchdog runs. The repair and the hotspot fallback have not run on a real failure** |
+| Wi-Fi setup for a new place (five steps, kinds, watchdog) | yes | partly (pretend robot) | **saved networks and priorities set on the robot, and the watchdog runs. The seeking and the repair have not run on a real failure** |
 | History and the Health view | yes | yes | yes (real data on the phone) |
 | A custom second wake word | no | no | **tried, did not work** |
 

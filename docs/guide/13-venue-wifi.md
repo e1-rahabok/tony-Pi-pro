@@ -2,7 +2,7 @@
 
 A robot like this travels. It lives at home, goes to an office and goes to a hotel. Each place has its own Wi-Fi. This chapter explains how E2 handles that.
 
-**Status:** the saved networks, the order and the watchdog's reporting run on the real robot. The repair, the hotspot fallback and the phone-hotspot join are tested on a laptop with a pretend `nmcli`, and have not run on a real failure. See [what is not tested yet](#what-is-not-tested-yet).
+**Status:** the saved networks, the order and the watchdog's reporting run on the real robot. The seeking, the repair and the phone-hotspot join are tested on a laptop with a pretend `nmcli`, and have not run on a real failure. See [what is not tested yet](#what-is-not-tested-yet).
 
 ## The problem we found
 
@@ -43,27 +43,31 @@ In the app, a chip on each saved network shows its kind. Tap the chip to change 
 
 ## What E2 does when the link breaks
 
+E2 never makes a network of his own. He only joins networks that you saved. The phone hotspot is the way in at any new place.
+
 ```mermaid
 flowchart TD
     A[A step fails] --> B[E2 names the failed step once in the log and the app]
-    B --> C{Still failing<br/>after 40 s?}
-    C -- no --> Z[Nothing more to do]
-    C -- yes --> D[Join again: at most once a minute, 3 times in 10 minutes]
-    D --> E{Still no usable Wi-Fi<br/>after 150 s,<br/>and no cable?}
-    E -- no --> Z
-    E -- yes --> F[E2 makes its own network: E2-xxxx]
+    B --> C{Which step?}
+    C -- Seen or Joined --> D[Every 10 s: scan and join the best saved network in range. No limit]
+    C -- Address given or Gateway reached --> E{Still failing<br/>after 40 s?}
+    E -- yes --> F[Join again: at most once a minute, 3 times in 10 minutes]
+    D --> G{No link after 150 s,<br/>and no cable?}
+    G -- yes --> H[E2 says once: please switch on your phone hotspot]
 ```
 
+- **Not joined:** every 10 seconds E2 asks for a new scan. If a saved network is in range he joins the best one (home before phone hotspot before other). When you switch your phone hotspot on, he joins it within about 10 seconds. There is no limit on the tries.
 - **Only "internet reached" fails:** E2 only reports it. A new join would not help.
-- **A network cable is plugged in:** E2 never starts the hotspot.
-- **No address:** a missing IPv4 address counts as a failed join (`ipv4.may-fail no`, 20-second limit), so NetworkManager also tries again on its own.
+- **A network cable is plugged in:** E2 does not speak the hotspot reminder.
+- **No address:** a missing IPv4 address counts as a failed join (`ipv4.may-fail no`, 20-second limit).
+- **Retry forever:** every saved network is set to retry without limit (`connection.autoconnect-retries 0`). NetworkManager's default is to stop after 4 failed tries.
 
 Four rules keep the robot reachable:
 
 1. **We only add networks.** We never delete the one in use, and never delete the last saved one.
 2. **Switching has a way back.** If the new network does not work in about 45 seconds, E2 goes back to the old one.
 3. **The password is never shown or logged.** It goes straight to NetworkManager, which keeps it in a file only the root user can read. The app does not store it either.
-4. **A short drop does not start the hotspot.** E2 waits 150 seconds first.
+4. **A short drop is not announced.** E2 waits 150 seconds before he asks for the hotspot.
 
 ## Step 1: turn off the factory service (once)
 
@@ -89,23 +93,25 @@ Do this **before** you travel, while the robot is on your home Wi-Fi.
 
 A **phone hotspot** is the simplest venue network. Turn on the hotspot on your phone, save its name and password once with the kind **Phone hotspot**, and the robot joins it anywhere when no home network is in range. The robot uses your phone's mobile data. On the phone, set the hotspot to stay on with no timeout, and allow 2.4 GHz if the phone offers a choice.
 
-## Step 3: at a new place with no saved network
+## Step 3: at a new place
 
-1. Switch the robot on. If it finds no saved network for 150 seconds and no cable is plugged in, it says: "I cannot find a Wi-Fi I know. Join my network, E2 xxxx, to set me up."
-2. On your phone, open the Wi-Fi settings and join **E2-xxxx**. The password is shown on the app's Wi-Fi screen (write it down at home, before you go). It is made once, with 10 letters and numbers.
-3. Open the app. If it does not find E2, tap **Enter address** and type `10.42.0.1`.
-4. Open **Wi-Fi**, add the venue network, tap **Use**.
+1. Switch your phone hotspot on. Keep it on, with no timeout.
+2. Switch the robot on. He scans every 10 seconds and joins the hotspot by himself. If he finds no saved network for 150 seconds and no cable is plugged in, he says: "I cannot find a Wi-Fi I know. Please switch on your phone hotspot."
+3. Open the app on the same phone. It finds him on the hotspot network. If it does not, tap **Enter address** and type the address the phone shows for him.
+4. To use the venue's own Wi-Fi instead, open **Wi-Fi**, add it, tap **Use**.
+
+If the hotspot does not work, plug in a network cable. That is the way back in.
 
 ## What does not work
 
 - **Hotel Wi-Fi with a web login page.** A page that asks for a room number or a click is called a captive portal. The robot cannot open a web page, so the app has no screen for it. Use a phone hotspot, or a small travel router that you log in to once.
 - **Company Wi-Fi with its own certificate or login (WPA-Enterprise).** The app only takes a network name and a password.
 - **No internet.** Without a working network E2 still stands and moves, but he cannot talk. Gemini needs internet.
-- **The ports have no password.** On a public network, anyone could try to control the robot. Prefer the robot's hotspot or your phone hotspot at venues.
+- **The ports have no password.** On a public network, anyone could try to control the robot. Prefer your phone hotspot at venues.
 - **Wi-Fi 6 and 7 names.** The robot's Wi-Fi chip is Wi-Fi 5. Save the plain 2.4 or 5 GHz name of your home network, not a Wi-Fi 7 name.
 
 ## What is not tested yet
 
-- The watchdog runs on the real robot, but its repair and hotspot fallback have not run on a real failure. They are tested against a pretend `nmcli` on a laptop (the Wi-Fi tests in `robot/tests/test_tony.py`).
+- The watchdog runs on the real robot, but its seeking and repair have not run on a real failure. They are tested against a pretend `nmcli` on a laptop (the Wi-Fi tests in `robot/tests/test_tony.py`).
 - Joining a phone hotspot has not been tested on the robot.
 - One reboot with `wifi.service` turned off brought the robot back on its home Wi-Fi by itself. One boot proves little, because the old failures came and went. Keep a network cable ready as a way back in when you test.

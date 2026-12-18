@@ -101,8 +101,9 @@ The pack can run flat or the switch can be flipped at any time. So:
 
 - The robot keeps many saved networks. NetworkManager joins the highest in range: **home** (100), **phone hotspot** (50), **other places** (10).
 - E2 checks five steps: seen, joined, address given, gateway reached, internet reached. A failed step is named once in the log and in the app.
-- If a step stays failed for 40 seconds, E2 asks Linux to join again. At most once a minute and 3 times in 10 minutes.
-- With no usable Wi-Fi for 150 seconds and no network cable, E2 makes its own network, `E2-xxxx`, and says its name aloud.
+- Not joined: every 10 seconds E2 scans and joins the best saved network in range, with no limit. The phone hotspot is a saved network, so he joins it as soon as it is on. Each saved network is set to retry without limit.
+- Joined but no address, or the router does not answer, for 40 seconds: E2 joins again. At most once a minute and 3 times in 10 minutes.
+- E2 never makes a network of his own. With no usable Wi-Fi for 150 seconds and no network cable, he says once: please switch on your phone hotspot.
 - "Internet reached" failing alone is only reported. A hotel may need a web-page login, and joining again would not help.
 
 ### History
@@ -156,7 +157,7 @@ The connection, the video and any loaded mode live in a component that outlives 
 
 ### Phone networking
 
-- The robot's own hotspot has no internet, and Android may switch away from it. The app binds its traffic to the Wi-Fi network where it found the robot.
+- A phone hotspot may have no internet, and Android may switch away from a network without it. The app binds its traffic to the Wi-Fi network where it found the robot.
 - Android 17 needs the **local network** permission (`ACCESS_LOCAL_NETWORK`). The app asks for it at start.
 - Discovery is a UDP broadcast to port 9027. If it fails, you can type the robot's address.
 

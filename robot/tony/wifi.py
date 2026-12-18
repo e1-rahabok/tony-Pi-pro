@@ -1,7 +1,7 @@
 """Wi-Fi for E2 at different venues (hotels, offices, home).
 
 NetworkManager already keeps every saved network and joins whichever one is in range. This module only ADDS networks, switches
-between them with a safe way back, and makes E2's own hotspot when he has no network at all. Rules that keep the robot reachable:
+between them with a safe way back, and keeps looking for a saved network (above all the phone hotspot) when he has none. Rules that keep the robot reachable:
 - It never deletes the network that is in use, and never deletes the last saved network.
 - Switching to a new network goes back to the old one if the new one does not connect.
 - A password is only passed to nmcli. It is never logged, never kept in a variable longer than the call, and never sent back.
@@ -9,15 +9,13 @@ NetworkManager stores the password in a file that only root can read.
 The robot's vendor service wifi.service deletes ALL saved networks at every boot. tools/deploy_tony.sh turns it off (see the guide).
 """
 import os
-import random
 import re
 import subprocess
 import threading
 import time
 from . import config
 
-HOTSPOT_NAME = "E2-hotspot"
-_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no look-alike letters
+LEGACY_HOTSPOT = "E2-hotspot"   # a leftover profile from an old build; prepare() removes it
 
 class WifiError(Exception):
     pass
@@ -44,8 +42,6 @@ def check_ssid(ssid):
         raise WifiError("A network name can have at most 32 characters.")
     if any(c in ssid for c in "\n\r\x00"):
         raise WifiError("The network name has a character that is not allowed.")
-    if ssid == HOTSPOT_NAME:
-        raise WifiError("That name is used for E2's own network.")
     return ssid
 
 def check_password(password):
@@ -127,14 +123,10 @@ class Wifi:
 
     # ---------- reading ----------
     def saved(self):
-        """Saved Wi-Fi networks, not counting E2's own hotspot."""
+        """Saved Wi-Fi networks."""
         rows = self._rows("-f", "NAME,TYPE,ACTIVE", "con", "show")
         return [{"name": r[0], "active": r[2] == "yes"} for r in rows
-                if len(r) >= 3 and r[1] == "802-11-wireless" and r[0] != HOTSPOT_NAME]
-
-    def hotspot_active(self):
-        rows = self._rows("-f", "NAME,TYPE,ACTIVE", "con", "show")
-        return any(len(r) >= 3 and r[0] == HOTSPOT_NAME and r[2] == "yes" for r in rows)
+                if len(r) >= 3 and r[1] == "802-11-wireless" and r[0] != LEGACY_HOTSPOT]
 
     def wlan_state(self):
         """(connected, connection name) of the Wi-Fi device."""
@@ -150,33 +142,6 @@ class Wifi:
         rc, out, _ = self.nm("-g", "IP4.ADDRESS", "dev", "show", config.WIFI_IFACE)
         return out.strip().split("/")[0].splitlines()[0] if rc == 0 and out.strip() else ""
 
-    def hotspot_ssid(self):
-        try:
-            tail = open("/sys/class/net/%s/address" % config.WIFI_IFACE).read().strip().replace(":", "")[-4:].upper()
-        except OSError:
-            tail = "0000"
-        return "E2-" + tail
-
-    def hotspot_password(self):
-        """A password made once and kept in E2's own data folder. The app shows it so the owner can write it down."""
-        path = os.path.join(config.DATA_DIR, "hotspot_password")
-        try:
-            with open(path) as f:
-                pw = f.read().strip()
-            if len(pw) >= 8:
-                return pw
-        except OSError:
-            pass
-        pw = "".join(random.SystemRandom().choice(_ALPHABET) for _ in range(10))
-        try:
-            os.makedirs(config.DATA_DIR, exist_ok=True)
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as f:
-                f.write(pw)
-        except OSError:
-            pass
-        return pw
-
     # ---------- the five steps (see docs/glossary.md) ----------
     def _in_scan_list(self):
         names = {s["name"] for s in self.saved()}
@@ -188,12 +153,6 @@ class Wifi:
         deep=False skips the gateway and internet checks (they cost a few seconds) and keeps the last answer for them."""
         with self._steps_lock:
             connected, conn = self.wlan_state()
-            hot = self.hotspot_active()
-            if hot:
-                res = {"steps": [], "failed": "", "mode": "hotspot", "at": time.time(),
-                       "summary": "E2's own network is on. Join it from the phone to set up Wi-Fi."}
-                self.last_steps = res
-                return res
             joined = connected
             seen = joined or self._in_scan_list()
             ip = self.ip() if joined else ""
@@ -259,9 +218,8 @@ class Wifi:
 
     def snapshot(self):
         connected, conn = self.wlan_state()
-        hot = self.hotspot_active()
         ssid, signal = "", None
-        if connected and not hot:
+        if connected:
             for r in self._rows("-f", "IN-USE,SSID,SIGNAL", "dev", "wifi", "list", "--rescan", "no"):
                 if len(r) >= 3 and r[0] == "*":
                     ssid = r[1]
@@ -271,8 +229,7 @@ class Wifi:
             ssid = ssid or conn
         return {
             "connected": connected, "ssid": ssid, "signal": signal, "ip": self.ip() if connected else "",
-            "mode": "hotspot" if hot else ("client" if connected else "none"),
-            "hotspot": {"active": hot, "ssid": self.hotspot_ssid(), "password": self.hotspot_password()},
+            "mode": "client" if connected else "none",
             "saved": [dict(x, kind=self.kind_of(x["name"])) for x in self.saved()],
             "switching": self.switching, "last_switch": self.last_switch,
             "link": self.current_steps(),
@@ -304,7 +261,7 @@ class Wifi:
             args += ["wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", password] if password else ["wifi-sec.key-mgmt", ""]
         else:
             args = ["con", "add", "type", "wifi", "ifname", config.WIFI_IFACE, "con-name", ssid, "ssid", ssid,
-                    "connection.autoconnect", "yes", "connection.autoconnect-priority", str(config.WIFI_PRIORITY[kind]),
+                    "connection.autoconnect", "yes", "connection.autoconnect-retries", "0", "connection.autoconnect-priority", str(config.WIFI_PRIORITY[kind]),
                     "ipv4.may-fail", "no", "ipv4.dhcp-timeout", "20", "802-11-wireless.powersave", "2"]
             if password:
                 args += ["wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", password]
@@ -341,8 +298,6 @@ class Wifi:
         self.last_switch = "Switching to %s." % ssid
         def job():
             try:
-                if self.hotspot_active():
-                    self.nm("con", "down", "id", HOTSPOT_NAME)
                 rc, _, _ = self.nm("con", "up", "id", ssid, timeout=45)
                 ok = rc == 0 and self.wlan_state() == (True, ssid)
                 if ok:
@@ -359,22 +314,30 @@ class Wifi:
         return True
 
     # ---------- E2's own network ----------
-    def hotspot_start(self):
-        pw = self.hotspot_password()
-        self.nm("con", "delete", "id", HOTSPOT_NAME)
-        rc, _, err = self.nm("con", "add", "type", "wifi", "ifname", config.WIFI_IFACE, "con-name", HOTSPOT_NAME, "autoconnect", "no",
-                             "ssid", self.hotspot_ssid(), "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg",
-                             "ipv4.method", "shared", "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", pw)
-        if rc != 0:
-            raise WifiError("Could not set up the hotspot. " + _tidy(err, pw))
-        rc, _, err = self.nm("con", "up", "id", HOTSPOT_NAME, timeout=40)
-        if rc != 0:
-            raise WifiError("Could not start the hotspot. " + _tidy(err, pw))
-        return True
 
-    def hotspot_stop(self):
-        self.nm("con", "down", "id", HOTSPOT_NAME)
-        return True
+    def visible_saved(self):
+        """Saved networks that are in range right now (it asks for a new scan first), the highest priority first."""
+        rows = self._rows("-f", "SSID", "dev", "wifi", "list", "--rescan", "yes", timeout=25)
+        here = {r[0] for r in rows if r}
+        names = [x["name"] for x in self.saved() if x["name"] in here]
+        def priority(n):
+            rc, out, _ = self.nm("-g", "connection.autoconnect-priority", "con", "show", "id", n)
+            try:
+                return int(out.strip().splitlines()[0]) if rc == 0 and out.strip() else 0
+            except ValueError:
+                return 0
+        return sorted(names, key=lambda n: -priority(n))
+
+    def prepare(self):
+        """Once at start-up: remove the old own-network profile, and tell NetworkManager never to stop trying each saved network
+        (its default is to give up after 4 failed tries)."""
+        rows = self._rows("-f", "NAME,TYPE,ACTIVE", "con", "show")
+        if any(len(r) >= 3 and r[0] == LEGACY_HOTSPOT for r in rows):
+            self.nm("con", "down", "id", LEGACY_HOTSPOT)
+            self.nm("con", "delete", "id", LEGACY_HOTSPOT)
+        for x in self.saved():
+            self.nm("con", "modify", "id", x["name"], "connection.autoconnect-retries", "0")
+
 
 def _tidy(text, secret):
     t = (text or "").strip().splitlines()[-1:] or [""]
@@ -386,9 +349,11 @@ def _tidy(text, secret):
 class Watch(threading.Thread):
     """Looks at the five Wi-Fi steps and acts, in this order:
     1. It says which step failed, once per change (so the log and the app name the real problem).
-    2. If a step stays failed for WIFI_REPAIR_AFTER_SECONDS, it asks Linux to join again. At most once a minute and three times in ten minutes,
-       so it can never make a bad link worse by hammering it.
-    3. If the link is still unusable after WIFI_FALLBACK_SECONDS and there is no cable, it makes E2's own network once, and says so.
+    2. Not joined (the network name is not seen, or seen and not joined): every WIFI_SEEK_SECONDS it asks for a new scan and joins the
+       best saved network in range. The phone hotspot is just a saved network, so it is joined as soon as it appears. No limit.
+    3. Joined but no address, or the router does not answer: after WIFI_REPAIR_AFTER_SECONDS it joins again. At most once a minute
+       and three times in ten minutes, so it can never make a bad link worse by hammering it.
+    4. If there is still no link after WIFI_HELP_SECONDS and no cable, he says once that he needs the phone hotspot.
     "Internet reached" failing alone is only reported: a hotel may need a web-page login, and joining again would not help."""
     LINK_FAILS = ("seen", "joined", "address_given", "gateway_reached")
 
@@ -397,8 +362,10 @@ class Watch(threading.Thread):
         self.tony, self.wifi = tony, wifi
         self.down_since = None
         self.bad_since = None          # (failed step, since when)
-        self.started_hotspot = False
+        self.told = False
         self.next_probe = 0.0
+        self.next_seek = 0.0
+        self.last_seek = ("", -1e9)    # (network name, when we last said so)
         self.repairs = []
         self.last_repair = -1e9
         self.last_failed = None
@@ -409,7 +376,7 @@ class Watch(threading.Thread):
 
     def step(self, now):
         w = self.wifi
-        if w.switching or w.hotspot_active():
+        if w.switching:
             self.down_since = self.bad_since = None
             return
         deep = now >= self.next_probe
@@ -423,31 +390,40 @@ class Watch(threading.Thread):
             self.last_failed = failed
         if failed not in self.LINK_FAILS:
             self.down_since = self.bad_since = None
-            self.gave_up_said = False
+            self.gave_up_said = self.told = False
             return
         wired = w.wired_up()
         if self.bad_since is None or self.bad_since[0] != failed:
             self.bad_since = (failed, now)
-        if now - self.bad_since[1] >= config.WIFI_REPAIR_AFTER_SECONDS:
+        if failed in ("seen", "joined"):
+            self._seek(now)
+        elif now - self.bad_since[1] >= config.WIFI_REPAIR_AFTER_SECONDS:
             self._repair(now, s)
         if wired:
-            self.down_since = None          # a cable gives access, so E2's own network is not needed
+            self.down_since = None          # a cable gives access, so the voice help is not needed
             return
         if self.down_since is None:
             self.down_since = now
-        if (now - self.down_since >= config.WIFI_FALLBACK_SECONDS and not self.started_hotspot
-                and config.WIFI_HOTSPOT_ENABLED and not w.hotspot_active()):
-            self.started_hotspot = True
+        if now - self.down_since >= config.WIFI_HELP_SECONDS and not self.told:
+            self.told = True
+            self._say("no usable Wi-Fi (%s)" % s["summary"])
             try:
-                w.hotspot_start()
-                name = w.hotspot_ssid()
-                self._say("no usable Wi-Fi (%s): made my own network %s" % (s["summary"], name))
-                try:
-                    self.tony.voice.speak("I cannot find a Wi-Fi I know. Join my network, %s, to set me up." % name.replace("-", " "))
-                except Exception:
-                    pass
-            except WifiError as e:
-                self.tony.event("error", "hotspot failed: %s" % e)
+                self.tony.voice.speak("I cannot find a Wi-Fi I know. Please switch on your phone hotspot.")
+            except Exception:
+                pass
+
+    def _seek(self, now):
+        if now < self.next_seek:
+            return
+        self.next_seek = now + config.WIFI_SEEK_SECONDS
+        names = self.wifi.visible_saved()
+        if not names:
+            return
+        name = names[0]
+        if name != self.last_seek[0] or now - self.last_seek[1] >= 60:
+            self.last_seek = (name, now)
+            self._say("I can see %s. Joining it." % name)
+        self.wifi.nm("con", "up", "id", name, timeout=45)
 
     def _repair(self, now, s):
         w = self.wifi
@@ -463,7 +439,7 @@ class Watch(threading.Thread):
         self.repairs = recent + [now]
         n = len(self.repairs)
         _, conn = w.wlan_state()
-        if s["failed"] in ("address_given", "gateway_reached") and conn:
+        if conn:
             self._say("%s Joining %s again (try %d of %d)." % (s["summary"], conn, n, config.WIFI_REPAIR_MAX))
             w.nm("con", "up", "id", conn, timeout=45)
         else:
@@ -471,6 +447,10 @@ class Watch(threading.Thread):
             w.nm("dev", "connect", config.WIFI_IFACE, timeout=45)
 
     def run(self):
+        try:
+            self.wifi.prepare()
+        except Exception as e:
+            print("[wifi] prepare error: %s" % e, flush=True)
         while not self.tony.quit.is_set():
             try:
                 self.step(time.monotonic())

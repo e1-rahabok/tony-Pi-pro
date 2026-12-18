@@ -4,16 +4,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /** The robot's Wi-Fi report (GET /wifi on port 9040). All fields are optional: older or newer robots may differ. */
-@Serializable
-data class WifiHotspot(
-    val active: Boolean = false,
-    val ssid: String = "",
-    val password: String = "",
-) {
-    // The hotspot password is the robot's own setup password, but it still stays out of logs.
-    override fun toString() = "WifiHotspot(active=$active, ssid=$ssid)"
-}
-
 /** What a saved network is for. NetworkManager joins the highest one that is in range: home 100, phone hotspot 50, other places 10. */
 enum class WifiKind(val wire: String, val label: String) {
     HOME("home", "Home"), PHONE("phone", "Phone hotspot"), OTHER("other", "Other");
@@ -49,8 +39,7 @@ data class WifiInfo(
     val ssid: String = "",
     val signal: Int? = null, // 0..100
     val ip: String = "",
-    val mode: String = "none", // "client", "hotspot" or "none"
-    val hotspot: WifiHotspot = WifiHotspot(),
+    val mode: String = "none", // "client" or "none"
     val saved: List<WifiSaved> = emptyList(),
     val link: WifiLink = WifiLink(),
 )

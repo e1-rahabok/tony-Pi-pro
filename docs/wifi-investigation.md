@@ -61,7 +61,7 @@ The home network is a mesh of four routers (TP-Link HB710). Each router is a "no
 **On the robot (done)**
 1. **The factory `wifi.service` is off.** `tools/deploy_tony.sh --disable-vendor-wifi` does it, and only if a saved network exists. It is reversible (`sudo systemctl enable wifi.service`). This removes the trigger.
 2. **No IPv4 address now counts as a failed join.** Every saved Wi-Fi profile has `ipv4.may-fail no` and a 20-second `ipv4.dhcp-timeout`. If no address comes, the join fails and NetworkManager tries again, possibly on another node.
-3. **E2 has a Wi-Fi watchdog.** It checks the five steps, names a failed step once, and joins again after 40 seconds of failure (at most once a minute and 3 times in 10 minutes). With no usable Wi-Fi for 150 seconds and no cable, it starts E2's own hotspot. A failing "internet reached" alone is only reported. See [design.md](design.md), Network.
+3. **E2 has a Wi-Fi watchdog.** It checks the five steps, names a failed step once, and joins again after 40 seconds of failure (at most once a minute and 3 times in 10 minutes). When the network is not joined, it scans every 10 seconds and joins the best saved network in range, with no limit. With no usable Wi-Fi for 150 seconds and no cable, it says once that it needs the phone hotspot. A failing "internet reached" alone is only reported. See [design.md](design.md), Network.
 4. **Network order.** NetworkManager's `autoconnect-priority` is **100** for home, **50** for a phone hotspot and **10** for any other place. The app's Wi-Fi screen sets it with a Home / Phone hotspot / Other label on each saved network. Only the plain home network name is saved. The robot's Wi-Fi chip is Wi-Fi 5, so it cannot use a Wi-Fi 7 name.
 
 **Not done**

@@ -227,8 +227,7 @@ def wake():
 @app.route("/wifi")
 def wifi():
     saved = [dict(name=n, active=(n == "Home_Wifi_Name"), kind=k) for n, k in state["kinds"].items()]
-    return jsonify(connected=True, ssid="Home_Wifi_Name", signal=72, ip="192.168.1.26", mode="client", saved=saved, switching=False, last_switch="",
-                   hotspot=dict(active=False, ssid="E2-4F3A", password="fakepass12"), link=_link())
+    return jsonify(connected=True, ssid="Home_Wifi_Name", signal=72, ip="192.168.1.26", mode="client", saved=saved, switching=False, last_switch="", link=_link())
 
 
 @app.route("/wifi/scan")

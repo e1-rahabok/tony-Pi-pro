@@ -161,9 +161,10 @@ for _pair in os.environ.get("TONY_DANCE_ACTIONS", "").split(","):
         _k, _v = _pair.split("=", 1)
         DANCE_ACTIONS[_k.strip()] = _v.strip()
 
-# Venue Wi-Fi (see wifi.py). If no Wi-Fi network is connected for this long, E2 makes his own network so the owner can set him up.
-WIFI_HOTSPOT_ENABLED = os.environ.get("TONY_WIFI_HOTSPOT", "1") == "1"
-WIFI_FALLBACK_SECONDS = int(os.environ.get("TONY_WIFI_FALLBACK_SECONDS", "150"))
+# Venue Wi-Fi (see wifi.py). While no saved network is joined, E2 looks for one this often and joins the best one in range.
+WIFI_SEEK_SECONDS = int(os.environ.get("TONY_WIFI_SEEK_SECONDS", "10"))
+# With no link and no cable for this long, he says once that he needs the phone hotspot.
+WIFI_HELP_SECONDS = int(os.environ.get("TONY_WIFI_HELP_SECONDS", "150"))
 WIFI_IFACE = os.environ.get("TONY_WIFI_IFACE", "wlan0")
 WIFI_PROBE_SECONDS = int(os.environ.get("TONY_WIFI_PROBE_SECONDS", "15"))       # how often the gateway and internet checks run
 WIFI_REPAIR_AFTER_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_AFTER", "40"))   # a failed step must last this long before E2 joins again

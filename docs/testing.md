@@ -30,7 +30,7 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Posture and get-up, Get-up flow | 10 | The right get-up for front and back, never for the side, never while carried, at most 3 tries, a fall must last before it counts |
 | Dance | 17 | The steps stay inside the radius, every action runs once and never loops, each action gets its full time, a tilt or a stop ends it, it refuses on a low battery |
 | Sleep | 3 | The camera turns off and on, and a wake word, a typed message or the app wakes it |
-| Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 34 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a cable prevents the hotspot, "internet reached" failing alone is never repaired |
+| Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 34 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone is never repaired |
 | History, History wiring | 21 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
 | Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |
 | Flow | 15 | A whole conversation, muting, "stop", battery warnings, the 20 % shutdown, no shutdown while charging, typed text, the status feed |
@@ -128,8 +128,8 @@ Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows wha
 |---|---|---|
 | F1 | Open the app's Wi-Fi screen. | All five steps show a tick. |
 | F2 | Unplug the network cable, reboot, and wait 2 minutes. | The robot joined the home network by itself. Gemini still answers. |
-| F3 | Turn on your phone hotspot, then switch the home router off. | The robot joins the hotspot within a few minutes. |
-| F4 | With no known network and no cable, wait about 3 minutes. | The robot makes its own `E2-xxxx` network and says its name. |
+| F3 | Save the phone hotspot as Phone hotspot. Switch the robot on with the hotspot off and no cable. Switch the hotspot on after a minute. | The robot joins the hotspot within about 10 seconds. |
+| F4 | With no known network and no cable, wait about 3 minutes. | The robot says once: please switch on your phone hotspot. |
 
 ## Known gaps
 
