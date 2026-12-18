@@ -1,20 +1,20 @@
 # Start here: the goal, and what we changed
 
-This page explains **why** this project exists and **what we built**. Read it first. Then the other chapters will make sense.
+This page explains **why** this project exists and **what we built**. Read it first. Then the other chapters will be easier to understand.
 
 ## The goal: a real robot
 
-Most toy robots are remote controls with legs. You open an app, you press buttons, the robot moves. Without the app, the robot does nothing.
+Most toy robots are like remote-control toys with legs. You open an app. You press buttons. The robot moves. Without the app, the robot does nothing.
 
 We wanted the opposite. **E2 should be a real robot.** That means:
 
-- It is **not tied to an app or a controller**.
+- It does **not need an app or a controller**.
 - You switch it on. It **gets up by itself**. It looks around. It says hello.
 - Its **camera and voice chat start by themselves**. Nobody has to press anything.
-- It talks with you, remembers you, and looks after its own battery.
-- It is a small presenter's helper. It stays on your desk, in about a 10 cm square. It does not walk around.
+- It talks with you and remembers you. It looks after its own battery.
+- It is a small helper for a presenter (a person giving a talk). It stays on your desk, in a square of about 10 cm. It does not walk around.
 
-The phone app still exists. It is a **dashboard**: a window you can look through to see what the robot sees, hears and feels. It is useful for watching and for fixing problems. The robot never needs it.
+The phone app still exists. It is a **dashboard** (a screen that shows information). It is like a window. It shows what the robot sees, hears and feels. Use it to watch the robot and to fix problems. The robot never needs it.
 
 ```mermaid
 flowchart LR
@@ -31,109 +31,116 @@ flowchart LR
 
 ![What happens when you flip the power switch](img/power-on-timeline.svg)
 
-No human is needed in this picture. This is the main test of "a real robot".
+No person is needed in this picture. This is the main test of "a real robot".
 
 ## What we changed inside the robot
 
-We did **not** write a robot from nothing. The factory software already moves the servos and runs the camera. We kept it, and put our own program next to it.
+We did **not** write the robot's software from nothing. The factory software (the maker's programs) already moves the servos and runs the camera. A servo is a small motor that moves a joint. We kept the factory software. We put our own program next to it.
 
 | Change | What it does | Why we did it |
 |---|---|---|
-| **Gemini instead of OpenAI** | The factory chat used OpenAI. We changed it to use Google Gemini for listening, seeing, thinking and speaking. | One account to pay and manage. Gemini can look at a camera picture and answer. |
-| **E2's own program** (`tony.service`) | A Python program that starts at power-on. It decides when to speak, move, sleep and shut down. | We can change E2 without touching the factory software. |
-| **Gets up by itself** | A tilt sensor tells E2 if he is lying on his front or back. He runs the factory "stand up" move. | A robot that falls over should not wait for a person. At most 3 tries in 10 minutes. |
-| **Looks around, then says hello** | He looks left, right and ahead, takes a picture each time, then says one short, funny sentence about what he saw. | Like a person waking up and taking in the room. |
-| **Break dance at wake-up** | Fast moves with arms and legs together, then down to the floor and up again, cut from the robot's own action files. It happens while he says hello. About 22 seconds. | He should wake up happy and show what he can do. |
-| **Dance button** | The factory's four music dances and a few short moves, started from the app. One at a time, with Stop. | A class can see him dance without voice commands. |
-| **Personality** | A "character sheet" tells Gemini: be a happy three-year-old with grown-up knowledge, tell clever jokes, answer the question first. | Makes him pleasant to be near. |
-| **Conversation that stays open** | After the wake word, he listens for 30 seconds. You can ask again with no wake word. | Saying "Hello Hiwonder" every time is tiring. |
-| **Better listening** | The microphone trigger follows the room's noise. A short pause does not cut you off. Quiet speech is made louder before it is sent. | The first version missed words in a noisy room. |
-| **Remembers people** | A small database keeps notes. A face-recognition model can learn faces you allow. | He should know who he is talking to. |
-| **Own Google account and Google Photos** | When asked, he takes a picture and uploads it to Google Photos in his own account. The permission is "add only". | Photos are not lost if the robot is damaged. He cannot read or delete anything in the account. |
-| **Battery: percent and minutes** | He shows a run-time estimate such as "~78 %, about 47 minutes". Warnings at 30 % and 25 %. A clean shutdown at 20 %. | The robot's battery sensor was found to be wrong (see below). A flat battery can damage the memory card. |
-| **Clean shutdown, with steps** | He stops moving, says goodbye, stops the factory software, saves files, then powers off. Each step is reported. | Cutting power while the robot writes files can break the operating system. |
-| **Sleep mode** | After 3 quiet minutes the camera turns off and he stops fidgeting. He keeps standing. The wake word, a typed message or the app's Wake button wakes him. | Saves power and heat. |
-| **Safe updates** | New code is copied to a new folder, checked, then swapped in with one rename. The memory database uses safe-write settings. | A power cut during an update must not break the robot. |
-| **Timers that ignore the clock** | All timers use a stopwatch that cannot jump. | The robot has no clock chip. After a long power-off, the network fixed the time by hours. That made the battery estimate read 0 %. See [chapter 10](10-troubleshooting.md). |
-| **Status feed** (port 9040) | A small web service that gives status, the chat history, a camera view and a few buttons. | The app and any browser can read what E2 is doing. |
-| **Small patches to the factory software** | Added `GetBattery`, `Shutdown`, `Reboot` and a head-move call. Kept in `robot-patches/`. | The factory software had no way to do these. |
+| **Gemini instead of OpenAI** | The factory chat used OpenAI (another AI company). We changed it to use Google Gemini (Google's AI service). Gemini does the listening, seeing, thinking and speaking. | You pay for and manage one account. Gemini can look at a camera picture and answer. |
+| **E2's own program** (`tony.service`) | A program in Python (a programming language). It starts at power-on. It decides when to speak, move, sleep and shut down. | We can change E2 without touching the factory software. |
+| **Gets up by itself** | A tilt sensor tells E2 if he is lying on his front or back. Then he runs the factory "stand up" move. | A robot that falls over should not wait for a person. He tries at most 3 times in 10 minutes. |
+| **Looks around, then says hello** | He looks left, right and ahead. He takes a picture each time. Then he says one short, funny sentence about what he saw. | Like a person waking up and taking in the room. |
+| **Break dance at wake-up** | He makes fast moves with arms and legs together. Then he goes down to the floor and up again. The moves are cut from the robot's own action files. It happens while he says hello. It takes about 22 seconds. | He should wake up happy and show what he can do. |
+| **Dance button** | The factory's four music dances and a few short moves. You start them from the app. They run one at a time, and you can press Stop. | A class can see him dance without voice commands. |
+| **Personality** | A "character sheet" (a text of instructions) tells Gemini: be a happy three-year-old with grown-up knowledge, tell clever jokes, answer the question first. | It makes him nice to be with. |
+| **Conversation that stays open** | A wake word is a phrase that wakes him. After the wake word, he listens for 30 seconds. You can ask again with no wake word. | Saying "Hello Hiwonder" every time is tiring. |
+| **Better listening** | The level that starts a recording follows the room's noise. A short pause does not cut you off. E2 makes quiet speech louder before sending it. | The first version missed words in a noisy room. |
+| **Remembers people** | A small database (an organised store of data) keeps notes. A face-recognition model (a program that knows faces) can learn faces you allow. | He should know who he is talking to. |
+| **Own Google account and Google Photos** | When you ask, he takes a picture. He uploads it to Google Photos in his own account. The permission is "add only". | Photos are not lost if the robot breaks. He cannot read or delete anything in the account. |
+| **Battery: percent and minutes** | He shows an estimate (a careful guess) such as "~78 %, about 47 minutes". It is based on how long he has run. He warns at 30 % and 25 %. At 20 % he does a clean shutdown (a safe power off). | We found that the robot's battery sensor is wrong (see below). An empty battery can damage the memory card. |
+| **Clean shutdown, with steps** | He stops moving and says goodbye. He stops the factory software and saves files. Then he powers off. He reports each step. | If power stops while the robot writes files, the operating system (its main software) can break. |
+| **Sleep mode** | After 3 quiet minutes the camera turns off. He stops making small movements. He keeps standing. To wake him, say the wake word, type a message, or press the app's Wake button. | Saves power and heat. |
+| **Safe updates** | New code is copied to a new folder and checked. Then one rename puts it in place. The memory database uses safe-write settings. | A power cut during an update must not break the robot. |
+| **Timers that ignore the clock** | All timers use a kind of stopwatch that cannot jump. | The robot has no clock chip (a part that keeps time without power). After a long power-off, the network corrected the time by hours. That made the battery estimate show 0 %. See [chapter 10](10-troubleshooting.md). |
+| **Status feed** (port 9040) | A small web service (a program that answers over the network). It gives status, the chat history, a camera view and a few buttons. A port is a numbered entry point. | The app and any web browser can read what E2 is doing. |
+| **Small patches to the factory software** | A patch is a small change to a program. We added `GetBattery`, `Shutdown`, `Reboot` and a command to move the head. The patches are kept in `robot-patches/`. | The factory software had no way to do these. |
 
 ### Why the robot's battery number cannot be trusted
 
-The control board reports a battery number. It read about "12.6 V" when the pack was full **and** when it was almost empty. So it does not follow the real battery. E2 uses a **run-time estimate** instead: it assumes a full battery at switch-on and counts down over 60 minutes to the 20 % line. The app marks this estimate with "~". The weak point: after a restart, the estimate starts again at 100 %, so it can be too high. The proper fix is to measure a full discharge once. This is still to do.
+The control board (the circuit board that controls the motors) reports a battery number. It read about "12.6 V" when the pack was full **and** when it was almost empty. So it does not follow the real battery.
+
+E2 uses a **run-time estimate** instead. It assumes a full battery at switch-on. Then it counts down over 60 minutes to the 20 % line. The app marks this estimate with "~".
+
+The weak point is this. After a restart, the estimate starts again at 100 %. So it can be too high. The proper fix is to measure a full discharge once (use the battery from full to empty). This is still to do.
 
 ## What we changed in the app
 
-The factory app is a remote control. Ours is a dashboard. It is written for one robot, and it looks best on a foldable phone.
+The factory app is a remote control. Ours is a dashboard. It is made for one robot. It looks best on a foldable phone (a phone that opens like a book).
 
 ### 1. The Connect screen
 
 ![The Connect screen: robot detected](img/connect-screen.png)
 
-- A full-screen photo of the robot is the background. The text sits on glass-like panels.
-- It **looks for the robot by itself** every 12 seconds and shows **when it last answered**, for example "Detected at 8:31 am".
-- If the robot does not answer, the card turns amber and shows when it was last seen.
-- A **Last session** card shows when the last session ended, how long it lasted, how it ended, and the battery then.
+- A full-screen photo of the robot is the background. The text is on panels that look like glass.
+- It **looks for the robot by itself** every 12 seconds. It shows **when the robot last answered**, for example "Detected at 8:31 am".
+- If the robot does not answer, the card turns amber (orange-yellow). It shows when the robot was last seen.
+- A **Last session** card shows when the last session ended and how long it lasted. It also shows how it ended and the battery at that time.
 - There is only **one robot**. There is no list to choose from.
 - A small line says the app is built for Honor Magic foldable phones.
 
 ![The Connect screen: robot not detected, with the manual address box](img/connect-not-detected.png)
 
-If automatic discovery fails (some networks block it), tap **Enter address** and type the robot's IP address.
+Discovery means the app finds the robot by itself. Some networks block it. If it fails, tap **Enter address**. Then type the robot's IP address (its number on the network).
 
 ### 2. The dashboard
 
 ![The dashboard](img/dashboard.png)
 
-*This picture was made with the test robot from [chapter 6](06-run-without-a-robot.md), so the camera shows a fake picture and the chat is made-up text.*
+*This picture was made with the test robot from [chapter 6](06-run-without-a-robot.md), so the camera shows a fake picture and the chat is invented text.*
 
 | Area | What it shows |
 |---|---|
-| **Camera** (top left) | What the robot sees, with a LIVE badge. It is small on purpose, so the other panels fit. When E2 sleeps, it says so. |
-| **Health** (bottom left) | A battery ring in percent and minutes. Then E2's state, Wi-Fi strength, CPU temperature, Gemini calls and errors, and the camera state. Then who he sees, when he was last woken, and whether face recognition is ready. Tap it to open the full Health view. |
-| **Gemini chat** (right) | Green **Heard** bubbles show what E2 understood from your voice. Purple **E2** bubbles show what he said. This is how you check that he really understood you. |
-| **Type to E2** | Type a message instead of speaking. It follows the same path as speech. |
+| **Camera** (top left) | What the robot sees, with a LIVE label. It is small on purpose, so the other panels fit. When E2 is asleep, it says so. |
+| **Health** (bottom left) | A battery ring in percent and minutes. Then E2's state, Wi-Fi strength and CPU (main processor) temperature. Then Gemini calls, errors and the camera state. Then who he sees, when he was last woken, and if face recognition is ready. Tap it to open the full Health view. |
+| **Gemini chat** (right) | Green **Heard** bubbles show what E2 understood from your voice. Purple **E2** bubbles show what he said. Use them to check that he really understood you. |
+| **Type to E2** | Type a message instead of speaking. E2 handles it the same way as speech. |
 | **Mute and Wake** | Mute stops him speaking. Wake turns the camera on after sleep. |
-| **STOP** | A large bar at the bottom that is always visible. |
+| **STOP** | A large bar at the bottom. You can always see it. |
 | **Power menu** | Get up, Restart, Shut down, Disconnect. |
 
 ### 3. Health and history
 
-Tap the health panel on the dashboard. A full-screen view opens with six sections: Battery, CPU and memory, Wi-Fi, Services, Gemini and Runs. The robot saves one sample a minute, so the charts cover earlier runs too, and the app keeps a copy you can read when the robot is off.
+1. Tap the health panel on the dashboard.
+2. A full-screen view opens.
+
+It has six sections: Battery, CPU and memory, Wi-Fi, Services, Gemini and Runs. The robot saves one sample (one set of readings) a minute. So the charts show earlier runs too. The app keeps a copy. You can read it when the robot is off.
 
 ![The Battery section: the chart, the 30 % and 20 % lines, and the time left for four kinds of use](img/health-battery.png)
 
-The Battery section shows E2's estimate, the lines where he warns (30 %) and shuts down (20 %), and how long he can run if he only sleeps, only waits, only chats, or only moves. A dashed line marks each voltage you typed, so you can see how the estimate and the display compare.
+The Battery section shows E2's estimate. It shows the lines where he warns (30 %) and shuts down (20 %). It shows how long he can run if he only sleeps, only waits, only chats, or only moves. A dashed line marks each voltage you typed. So you can compare the estimate with the display (the robot's own small screen).
 
 ![The Services section: 19 named services in three groups, and the others that run](img/health-services.png)
 
-The Services section lists the factory software, E2, the network services and the sound server. It also names the other services that run on the robot.
+A service is a program that runs in the background. The Services section lists the factory software, E2, the network services and the sound server. It also names the other services that run on the robot.
 
 *These two pictures are from the real robot.*
 
 ### 4. A shutdown you can trust
 
-The app does **not** only send "shut down" and then claim the robot is off. It shows what the robot reports, step by step, and waits until the robot **stops answering**. Only then does it say "should be off".
+The app does **not** just send "shut down" and then say the robot is off. It shows what the robot reports, step by step. It waits until the robot **stops answering**. Only then does it say "should be off".
 
 ![Confirm before shutting down](img/shutdown-confirm.png)
 
 ![Shutdown steps, then waiting for the robot to go quiet](img/shutdown-progress.png)
 
-The last step cannot be proven. A robot that is off cannot say "I am off". The words "should be off" are chosen on purpose.
+The last step cannot be proved. A robot that is off cannot say "I am off". So we chose the words "should be off" on purpose.
 
 ### 5. Other app changes
 
-- **Honest battery:** shows "~78 %" with the "~" because it is an estimate.
-- **Foldable friendly:** folding or unfolding does not restart the screen or drop the connection. The keyboard does not close the text box.
-- **Safe by default:** the app stops any mode it started when the screen locks or the app leaves the screen.
-- **Android 17 permission:** the app asks for "local network" access, which newer Android needs to talk to a device in your home.
-- **Dark theme** with a violet and cyan colour scheme.
+- **Honest battery:** it shows "~78 %". The "~" is there because it is an estimate.
+- **Foldable friendly:** when you fold or unfold the phone, the screen does not restart. The app does not lose its link to the robot. The keyboard does not close the text box.
+- **Safe by default:** the app stops any mode it started when the screen locks. It also stops it when the app leaves the screen.
+- **Android 17 permission:** the app asks for "local network" access. Newer Android needs this to talk to a device in your home.
+- **Dark theme** with violet (purple) and cyan (blue-green) colours.
 
 ## What we did **not** do
 
-- E2's own arm moves are off. The head has run on the real robot. The wake-up break dance has not yet been watched on the real robot.
-- Streaming, real-time voice (no pauses) is not built. A reply takes about 5 to 7 seconds.
-- A second custom wake word ("Hi E2") is not working. The voice module only knows "Hello Hiwonder".
-- Wi-Fi for a new place (hotel, office) is built: saved networks in an order, a Wi-Fi screen in the app, and a watchdog on the robot ([chapter 13](13-venue-wifi.md)). The seeking, the repair and the phone-hotspot join have not been tested on a real failure.
+- E2's own arm moves are off. The head moves have run on the real robot. The wake-up break dance has run on the real robot, on a wood floor, with a person watching.
+- Live voice with no pauses (streaming) is not built. A reply takes about 5 to 7 seconds.
+- A second wake word of our own ("Hi E2") does not work. The voice module (the robot's listening part) only knows "Hello Hiwonder".
+- Wi-Fi for a new place (hotel, office) is built ([chapter 13](13-venue-wifi.md)). It has saved networks in an order and a Wi-Fi screen in the app. It has a watchdog (a program that checks for problems) on the robot. The seeking, the repair and the phone-hotspot join have not been tested on a real failure.
 
 Next: [1. The big picture](01-big-picture.md).

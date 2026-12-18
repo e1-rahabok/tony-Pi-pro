@@ -1,16 +1,22 @@
 # 12. Optional: building with Claude Code
 
-**You do not need this chapter.** Every step in the other chapters works with only a keyboard. This chapter is for readers who want an AI assistant to type some of the commands and code for them.
+**You do not need this chapter.** You can do every step in the other chapters with only a keyboard. This chapter is for readers who want an AI assistant to type some commands and code for them.
 
 ## What Claude Code is
 
-**Claude Code** is a program from Anthropic that runs in a terminal or in an editor such as VS Code. You write a request in plain words. It reads your project files, runs commands, edits code, and tells you what it did. It asks your permission before it does risky things.
+**Claude Code** is a program from Anthropic (an AI company). It runs in a terminal (a window where you type commands). It also runs in a code editor such as VS Code.
 
-It makes mistakes, and it can say a thing worked when it did not. You stay responsible. This chapter shows how we used it, and which habits kept the project safe.
+1. You write a request in plain words.
+2. It reads your project files, runs commands and changes code.
+3. It tells you what it did.
+
+It asks your permission before it does risky things.
+
+It makes mistakes. It can say that something worked when it did not. You are still responsible. This chapter shows how we used it, and which habits kept the project safe.
 
 ## How this project was built with it
 
-The robot, the app and these documents were written in many sessions with Claude Code on a Windows laptop. The person who owns the robot did not write Android code. They decided **what** should happen, tried it on the real robot, and said what was wrong.
+We wrote the robot program, the app and these documents with Claude Code on a Windows laptop. This took many sessions (separate work times). The robot's owner did not write Android code. The owner decided **what** should happen, tried it on the real robot, and said what was wrong.
 
 ```mermaid
 flowchart LR
@@ -22,21 +28,21 @@ flowchart LR
 
 ## Set it up
 
-1. Install Claude Code by following Anthropic's instructions (search for "Claude Code" on Anthropic's website). You need an Anthropic account or an API key.
-2. Open a terminal in the repository folder: `cd tony-Pi-pro`, then run `claude`.
-3. It reads `CLAUDE.md` in the repository by itself. That file holds the project's standing rules.
+1. Install Claude Code. Follow Anthropic's instructions (search for "Claude Code" on Anthropic's website). You need an Anthropic account or an API key (a secret code for using the service).
+2. Open a terminal in the repository folder (the project folder): `cd tony-Pi-pro`. Then run `claude`.
+3. It reads `CLAUDE.md` in the repository by itself. That file holds the project's rules that always apply.
 
 ## Write the rules once, in CLAUDE.md
 
-`CLAUDE.md` is a plain text file. Claude Code reads it at the start of every session. Put the things you do not want to repeat. Ours says, for example:
+`CLAUDE.md` is a plain text file. Claude Code reads it at the start of every session. Write in it the things you do not want to say again and again. Ours says, for example:
 
 - **Safety first.** The project controls a physical robot. Never loop an action forever. Ask before anything that moves the robot. Test new moves with the robot on its stand.
 - **Never put secrets in the repository.** No keys, tokens or passwords.
-- **Commit directly to `main`.** One person uses this project.
+- **Commit directly to `main`.** A commit is a saved set of changes. `main` is the main line of the project. One person uses this project.
 - **Ask open questions as a short list** in the chat, each with a suggested default, so the answer is one word.
 - **Say what you chose** at the end of each piece of work, so you can change it.
 
-Good rules save you from repeating yourself, and they act as guard rails.
+With good rules, you do not have to repeat yourself. Good rules also help stop unsafe actions.
 
 ## Habits that worked
 
@@ -45,15 +51,15 @@ Good rules save you from repeating yourself, and they act as guard rails.
 | **Read before building.** Start each session by asking it to read `CLAUDE.md` and `docs/design.md`. | It has no memory of earlier sessions unless the files tell it. |
 | **Keep decisions in a file** (`docs/design.md`, and the rules in `CLAUDE.md`). | The files are the memory. |
 | **Ask it to test.** "Run the tests." "Run the app against the fake robot." | Claims need proof. |
-| **Verify on the real thing.** Look at the phone screen. Look at the robot's log. | We caught several wrong claims this way (a "goodbye that was not spoken", a battery that read 0 %). |
-| **Ask what it has not verified.** | A good summary lists what was **not** tested. |
-| **Do not paste passwords or keys into the chat.** Keep them in files on the robot, and use sign-in flows that give a revocable token. | The chat is not a vault. |
-| **Give permission in small steps.** Let it read freely. Approve each write, install and robot command until you trust a pattern. | You keep control. |
+| **Check on the real thing.** Look at the phone screen. Look at the robot's log (its record of events). | We found several wrong claims this way (a "goodbye that was not spoken", a battery that read 0 %). |
+| **Ask what it has not checked.** | A good summary lists what was **not** tested. |
+| **Do not paste passwords or keys into the chat.** Keep them in files on the robot, Use a sign-in that gives a token (a digital pass) that you can cancel. | The chat is not a safe place for secrets. |
+| **Give permission in small steps.** Let it read freely. Approve each file change, install and robot command until you trust that kind of step. | You keep control. |
 | **Commit often.** Small commits with clear messages. | You can go back. |
 
 ## Example requests
 
-You can copy these. Change the words in angle brackets.
+You can copy these. Change the words in angle brackets (`< >`).
 
 ```text
 Read CLAUDE.md and docs/guide/README.md. Then tell me, in simple words, what
@@ -78,11 +84,11 @@ the most likely cause. Do not change anything yet.
 
 ## Cautions
 
-- **It does what you allow.** Do not approve a command you do not understand. Ask it to explain.
-- **It can be confident and wrong.** Ask for evidence: a test result, a log line, a screenshot.
-- **Do not give it accounts it does not need.** Our robot has its own Google account, so a mistake cannot touch your personal account.
+- **It does what you allow.** Do not approve a command that you do not understand. Ask it to explain.
+- **It can sound sure and still be wrong.** Ask for proof: a test result, a log line, a screenshot.
+- **Do not give it accounts that it does not need.** Our robot has its own Google account. So a mistake cannot touch your personal account.
 - **Never let it shut down or restart a robot you are not watching.**
-- **Other assistants work too.** Nothing in the repository needs Claude. The scripts, the app and the robot program are normal code.
+- **Other assistants work too.** Nothing in the repository needs Claude. The scripts (small programs), the app and the robot program are normal code.
 
 ## You are done when
 

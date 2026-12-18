@@ -1,6 +1,6 @@
 # 7. Put E2's brain on the robot
 
-**Goal:** E2's own program runs on the robot and starts by itself at power-on. After this chapter the robot works with no phone.
+**Goal:** E2's own program runs on the robot. It starts by itself at power-on. After this chapter, the robot works with no phone.
 
 ```mermaid
 flowchart LR
@@ -15,12 +15,12 @@ flowchart LR
 
 - The robot is on, on your Wi-Fi, and **has internet**. (Gemini and the face models need it.)
 - You can log in with SSH ([chapter 4](04-know-your-robot.md)).
-- You have a Gemini API key ([chapter 8](08-gemini-and-photos.md)).
+- You have a Gemini API key ([chapter 8](08-gemini-and-photos.md)). Gemini is Google's AI. An API key is a secret code that lets a program use it.
 - The robot is **standing on a flat surface with space around it**. E2 will move his head and may stand up.
 
 ## Step 1. Put the Gemini key on the robot
 
-The key is a secret. It lives **only on the robot**, in a file that only the administrator can read. It never goes in this repository.
+The key is a secret. It stays **only on the robot**, in a file that only the administrator can read. Never put it in this repository (the project's shared code folder).
 
 ```bash
 ssh -i ~/.ssh/tonypi_ed25519 pi@<robot-ip>
@@ -30,26 +30,26 @@ sudo chmod 600 /etc/tonypi/gemini.env
 exit
 ```
 
-E2's service file reads this file at start. The factory software can use the same file. See `docs/robot-gemini-setup.md` for how the factory chat was moved from OpenAI to Gemini.
+A service is a program that runs in the background. E2's service file reads the key file at start. The factory software can use the same file. The factory chat was moved from OpenAI to Gemini. To learn how, see `docs/robot-gemini-setup.md`.
 
 ## Step 2. Deploy
 
-From the repository folder on your laptop:
+Deploy means to copy the program to the robot and set it up. Run this from the repository folder on your laptop:
 
 ```bash
 bash tools/deploy_tony.sh --host pi@<robot-ip>
 ```
 
-It does four things:
+The script does four things:
 
-1. **Copies the code safely.** It unpacks into a new folder, flushes it to disk, checks that it compiles, then swaps the folders with one rename. If the power fails at any moment, the robot has the old copy or the new copy, never half of each. The old copy stays as `tony_app.old`.
-2. **Downloads the face models once** (two small files from OpenCV's public model collection).
-3. **Installs the service file** the same safe way.
-4. **Prints how to start it.**
+1. **Copies the code safely.** It unpacks the code into a new folder and saves it fully to disk. It checks that the code compiles (has no writing errors). Then it swaps the folders with one rename. If the power fails at any moment, the robot has the old copy or the new copy. It never has half of each. The old copy stays as `tony_app.old`.
+2. **Downloads the face models once.** These files help E2 find and know faces. They are two small files from OpenCV's public model collection.
+3. **Installs the service file** in the same safe way.
+4. **Prints how to start E2.**
 
-Add `--enable` to start E2 at every power-on. Add `--token <file>` to copy the Google Photos token ([chapter 8](08-gemini-and-photos.md)).
+Add `--enable` to start E2 at every power-on. Add `--token <file>` to copy the Google Photos token (a sign-in file, see [chapter 8](08-gemini-and-photos.md)).
 
-The deploy script does **not** restart E2. That is on purpose, so you choose when the robot moves.
+The deploy script does **not** restart E2. We did this on purpose. You choose when the robot moves.
 
 ## Step 3. Start it and watch
 
@@ -58,7 +58,7 @@ ssh -i ~/.ssh/tonypi_ed25519 pi@<robot-ip> "sudo systemctl restart tony.service"
 ssh -i ~/.ssh/tonypi_ed25519 pi@<robot-ip> "journalctl -u tony.service -f"
 ```
 
-Stand clear. After about 20 seconds E2 reads his tilt, looks left and right, then says a short hello. Press `Ctrl+C` to stop watching the log. (The robot keeps running.)
+The second command shows the log (the program's record of events). Stand clear of the robot. After about 20 seconds, E2 reads his tilt and looks left and right. Then he says a short hello. Press `Ctrl+C` to stop watching the log. (The robot keeps running.)
 
 ## Step 4. Check the status page
 
@@ -68,7 +68,14 @@ Open this in a browser on your laptop:
 http://<robot-ip>:9040/status
 ```
 
-You should see JSON with `"state": "idle"`, a battery section, `"camera_ok": true`, and a `gemini` section with `"errors": 0`. The chat history is at `/transcript`.
+You should see JSON (a text format for data). Look for these:
+
+- `"state": "idle"`
+- a battery section
+- `"camera_ok": true`
+- a `gemini` section with `"errors": 0`
+
+The chat history is at `/transcript`.
 
 ## Step 5. Start at every power-on
 
@@ -76,54 +83,69 @@ You should see JSON with `"state": "idle"`, a battery section, `"camera_ok": tru
 bash tools/deploy_tony.sh --host pi@<robot-ip> --enable
 ```
 
-Then do the real test: shut the robot down cleanly, lay it on its back or front on a clear surface, flip the power switch, and wait about 90 seconds. It should get up, look around and say hello, with no phone.
+Then do the real test:
+
+1. Shut the robot down cleanly.
+2. Lay it on its back or front on a clear surface.
+3. Turn on the power switch.
+4. Wait about 90 seconds.
+
+It should get up, look around and say hello, with no phone.
 
 ## What E2 does, and the settings that change it
 
-You change behaviour with **environment variables** in the service. A variable is a named setting. To set one, add a line to `robot/tony.service`, for example `Environment=TONY_SLEEP_AFTER_SECONDS=300`, then deploy again.
+You change what E2 does with **environment variables** in the service. A variable is a named setting. To set one:
+
+1. Add a line to `robot/tony.service`, for example `Environment=TONY_SLEEP_AFTER_SECONDS=300`.
+2. Deploy again.
 
 | Variable | Default | What it does |
 |---|---|---|
 | `TONY_SLEEP` | `1` | `0` turns sleep mode off. |
 | `TONY_SLEEP_AFTER_SECONDS` | `180` | Quiet time before sleep. |
-| `TONY_FOLLOWUP_SECONDS` | `30` | How long a conversation stays open for follow-ups. |
-| `TONY_AUTO_GETUP` | `1` | `0` stops him getting up by himself. |
+| `TONY_FOLLOWUP_SECONDS` | `30` | How long a conversation stays open for your next question. |
+| `TONY_AUTO_GETUP` | `1` | `0` means he does not get up by himself. |
 | `TONY_ARMS` | `0` | `1` allows arm gestures. **Test with the robot on its stand first.** |
 | `TONY_LEGS` | `0` | `1` allows leg movement. Leave it off. |
 | `TONY_SHUTDOWN_ON_EMPTY` | `1` | `0` turns off the clean shutdown at 20 %. |
-| `TONY_DANCE` | `0` | `1` turns on the break dance at wake-up. He goes down to the floor, so he needs clear, flat space. |
+| `TONY_DANCE` | `0` | `1` turns on the break dance at wake-up. In this dance he goes down to the floor. So he needs clear, flat space. |
 | `TONY_VENDOR_SERVICES` | `tonypi.service,joystick.service` | Factory services that E2 stops himself at shutdown (see [chapter 10](10-troubleshooting.md)). |
 | `TONY_RUN_SHUTDOWN_MINUTES` | `60` | Minutes from a full battery to the 20 % line. Measure yours, then set it. |
 | `TONY_MAY_REMEMBER` | one name | Names he may learn faces for. |
 | `GEMINI_TTS_GAIN` | `0.275` | Voice loudness. Raise it to be louder. |
-| `ASR_SILENCE_DURATION` | `1.6` | How long a pause ends your turn. |
+| `ASR_SILENCE_DURATION` | `1.6` | A pause this long (in seconds) ends your turn to speak. |
 | `TONY_TEXT_MODEL`, `TONY_TTS_MODEL`, `TONY_TTS_VOICE` | see `config.py` | Which Gemini models and voice. |
 
 All settings are in `robot/tony/config.py`, with a comment for each.
 
-The **personality** is a plain text file, `robot/tony/character.txt`. Open it, change the description, deploy, restart. This is the easiest way to make the robot your own.
+The **personality** (how E2 talks and behaves) is a plain text file, `robot/tony/character.txt`. This is the easiest way to make the robot your own.
+
+1. Open the file.
+2. Change the description.
+3. Deploy.
+4. Restart.
 
 ## Dances from the app
 
-Tap **Dance**, next to the message box, and choose one. There are four dances with music (about 1 minute each) and a few short moves. They come with the robot.
+Tap **Dance**, next to the message box. Then choose one. There are four dances with music (about 1 minute each) and a few short moves. They come with the robot.
 
 - Give him clear space. The arms and legs swing widely.
-- He starts only when he is idle, standing still and the battery is high enough. If not, the app shows why.
+- He starts only when he is not busy, is standing still, and has enough battery. If not, the app shows why.
 - **STOP** ends the dance and the music.
 
 ## The break dance at wake-up
 
-At wake-up E2 looks left, right and ahead, takes a picture at each, then (if the dance is on) dances **while he speaks**, for about 22 seconds:
+At wake-up, E2 looks left, right and ahead. He takes a picture each time. Then, if the dance is on, he dances **while he speaks**, for about 22 seconds:
 
-1. Fast passages with arms and legs together.
+1. Fast parts with arms and legs together.
 2. Floor work: down on his back and up again.
 
-E2 builds the routine on the robot from the robot's own action files and keeps it in his data folder. The recipe is in `robot/tony/choreography.py`. The factory files are not changed and are not in this repository.
+E2 builds the dance on the robot, from the robot's own action files (saved movements). He keeps it in his data folder. The recipe is in `robot/tony/choreography.py`. The factory files are not changed. They are not in this repository.
 
 - Give him **clear, flat space**, on the floor or a large table, away from the edge.
 - He starts only when he is upright and still, and the battery is 35 % or more.
 - Each part runs **once**. Nothing can repeat.
-- A fall stops it, and he does not start the floor part.
+- A fall stops the dance, and he does not start the floor part.
 - **STOP** (in the app or by voice) ends it at once.
 
 ## How E2 looks after his battery
@@ -137,29 +159,30 @@ stateDiagram-v2
     ShuttingDown --> [*]: says goodbye, saves, powers off
 ```
 
-Not in the first minute after boot, and never while charging. The 60-second wait stops a short voltage dip, when a motor starts, from causing a shutdown.
+E2 does not shut down in the first minute after boot (start-up). He never shuts down while charging. A motor start can make the voltage drop for a short time. The 60-second wait stops this from causing a shutdown.
 
-**The battery record.** The robot's own battery number is wrong, so E2 counts the minutes he has **run since the last charge**. He saves that count in a file on the robot (`battery_state.json`) every 30 seconds, so a restart or a power-off does not reset it. A restart must not set the estimate back to full, because the pack may be low. So **only a person can say the pack was charged**:
+**The battery record.** The robot's own battery number is wrong. So E2 counts the minutes he has **run since the last charge**. A minute asleep counts less than a minute of talking, and a minute of moving counts more. He saves this count every 30 seconds, in a file on the robot (`battery_state.json`). So a restart or a power-off does not reset it. A restart must not set the estimate back to full, because the pack may be low. So **only a person can say the pack was charged**:
 
 - Say: "I am charged" (or "I charged you", "the battery is full").
 - Or tap **Charged** under the gauge in the app.
-- Or tap **Set voltage** and type the number on the robot's display, for example 11.5. E2 sets his estimate from it.
+- At start-up, E2 also reads the voltage. If it shows a much fuller battery than the count, he uses the voltage.
+- Or tap **Set voltage** and type the number on the robot's display, for example 11.5. E2 sets his estimate from this number.
 
-If the last run ended with a flat battery, or ended without a clean stop while the estimate was already low, E2 asks at the next wake-up: "Did you charge me? Please say: I am charged." If nobody answers, he powers off again cleanly after about a minute, which protects a pack that is really flat. The app shows "Charge not confirmed" until you tell him.
+Sometimes the last run ended with a flat (empty) battery. Or it ended without a clean stop while the estimate was already low. Then E2 asks at the next wake-up: "Did you charge me? Please say: I am charged." If nobody answers, he powers off again cleanly after about a minute. This protects a pack that is really flat. The app shows "Charge not confirmed" until you tell him.
 
-The estimate is still a guess: 60 minutes from full to the 20 % line. Measure your own run time and set `TONY_RUN_SHUTDOWN_MINUTES`. The first charge ever needs the same word, because a new robot has no record.
+The estimate is still a guess: 60 minutes from full to the 20 % line. Measure your own run time and set `TONY_RUN_SHUTDOWN_MINUTES`. A new robot has no record. So after the first charge, tell him in the same way.
 
 ## The rules E2 follows about moving
 
-- Only the **head** moves by default.
-- He gets up **only** when the robot lies still. If you carry him, the tilt keeps changing, and he waits.
-- At most **3 get-up tries in 10 minutes**, then he says so and waits for help.
+- When he moves **by himself**, only the **head** moves, except in the wake-up dance. Dances you choose in the app move his arms and legs.
+- He gets up **only** when the robot lies still. If you carry him, the tilt keeps changing, so he waits.
+- He tries to get up at most **3 times in 10 minutes**. Then he says so and waits for help.
 - He never runs a repeating action.
-- The app's **Stop** button, or saying "stop", ends what he is doing.
+- To end what he is doing, tap the app's **Stop** button or say "stop".
 
 ## Roll back
 
-If a new version misbehaves:
+If a new version works badly, go back to the old copy (this is called "roll back"):
 
 ```bash
 ssh -i ~/.ssh/tonypi_ed25519 pi@<robot-ip> \

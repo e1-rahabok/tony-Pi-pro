@@ -17,13 +17,13 @@ flowchart TB
     APP --> CORE
 ```
 
-Why two modules? The `core` module has no Android code, so we can test it on a laptop in seconds, without a phone. The `app` module uses `core`.
+A module is one part of a project. Why two modules? The `core` module has no Android code. So we can test it on a laptop in seconds, without a phone. The `app` module uses `core`.
 
 | File | What is in it |
 |---|---|
-| `core/.../RobotApi.kt` | The commands the robot understands (load a mode, run an action, heartbeat). |
-| `core/.../JsonRpcClient.kt` | Sends a command to the robot over HTTP and reads the answer. |
-| `core/.../Discovery.kt` | Finds the robot with a UDP broadcast. |
+| `core/.../RobotApi.kt` | The commands the robot understands (load a mode, run an action, heartbeat). A heartbeat is a repeated "still here" signal. |
+| `core/.../JsonRpcClient.kt` | Sends a command to the robot over HTTP (the web's protocol) and reads the answer. |
+| `core/.../Discovery.kt` | Finds the robot with a UDP broadcast (a short message to every device on the network). |
 | `core/.../MjpegReader.kt` | Cuts the robot's video stream into single pictures. |
 | `core/.../TonyClient.kt`, `TonyStatus.kt` | Talks to E2's status feed (port 9040). |
 | `core/.../Battery.kt` | Battery maths: percent, minutes, warnings. |
@@ -40,7 +40,7 @@ Why two modules? The `core` module has no Android code, so we can test it on a l
 ./gradlew :core:test
 ```
 
-On Windows PowerShell use `.\gradlew.bat :core:test`. The first run downloads a lot and can take 5 to 10 minutes. You should see `BUILD SUCCESSFUL`.
+On Windows PowerShell, use `.\gradlew.bat :core:test`. The first run downloads a lot of files. It can take 5 to 10 minutes. You should see `BUILD SUCCESSFUL`.
 
 ## Step 2. Build the app
 
@@ -54,19 +54,19 @@ The finished file is here:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-An **APK** is an app installer for Android. A **debug** build is the kind you make yourself. It is not for the Play Store.
+An **APK** is an app installer for Android. A **debug** build is a test version that you make yourself. It is not for the Play Store.
 
 ## Step 3. Install it on your phone
 
-Make sure `adb devices` shows your phone ([chapter 3](03-prepare-your-phone.md)). Then:
+`adb` is a tool that lets your computer control your phone. Make sure `adb devices` shows your phone ([chapter 3](03-prepare-your-phone.md)). Then run:
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`-r` means "replace the old version if there is one". If you have more than one phone or emulator, add `-s <serial>` from the `adb devices` list: `adb -s <serial> install -r ...`.
+`-r` means "replace the old version if there is one". You may have more than one phone or emulator (a virtual phone). Then add `-s <serial>`, with the serial number from the `adb devices` list: `adb -s <serial> install -r ...`.
 
-You should see `Success`. Open the app from the phone's app list. It is called **TonyPi Pro Control**. You can also start it from the laptop:
+You should see `Success`. Open the app from the phone's app list. Its name is **TonyPi Pro Control**. You can also start it from the laptop:
 
 ```bash
 adb shell am start -n com.e1rahabok.tonypipro/.MainActivity
@@ -75,13 +75,16 @@ adb shell am start -n com.e1rahabok.tonypipro/.MainActivity
 ## Step 4. First start
 
 1. The phone asks for permission to use the **local network** or **nearby devices**. Allow it. Without it, the app cannot see the robot.
-2. You see the Connect screen. If a robot is on and on the same Wi-Fi, the card turns green and shows "Detected at ...". If not, it is amber. Both are fine for now.
+2. You see the Connect screen. If a robot is on, and on the same Wi-Fi, the card turns green. It shows "Detected at ...". If not, the card is amber (orange-yellow). Both are fine for now.
 
 ![The Connect screen](img/connect-screen.png)
 
 ## Updating the app later
 
-Change something, then repeat steps 2 and 3. The app keeps its saved data when you install with `-r`.
+1. Change something.
+2. Do steps 2 and 3 again.
+
+The app keeps its saved data when you install with `-r`.
 
 ## If something fails
 
@@ -92,7 +95,7 @@ Change something, then repeat steps 2 and 3. The app keeps its saved data when y
 | `Failed to find target with hash string 'android-37.2'` | Platform not installed | In the SDK Manager install **Android 37.2**. |
 | `INSTALL_FAILED_OLDER_SDK` | Your phone has an older Android than the app needs | See [chapter 9](09-customise-for-your-phone.md): lower `minSdk`. |
 | `INSTALL_FAILED_USER_RESTRICTED` | The phone blocks installs over USB | Turn on **Install via USB** in Developer options. |
-| `no devices/emulators found` | The phone is not connected | Check [chapter 3](03-prepare-your-phone.md). |
-| `device unauthorized` | You did not tap Allow on the phone | Unplug, plug in, tap Allow. |
+| `no devices/emulators found` | The computer cannot see the phone | Check [chapter 3](03-prepare-your-phone.md). |
+| `device unauthorized` | You did not tap Allow on the phone | Unplug the cable, plug it in again, then tap Allow. |
 
 Next: [6. Try it without a robot](06-run-without-a-robot.md).
