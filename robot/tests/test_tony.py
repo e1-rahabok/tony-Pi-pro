@@ -453,6 +453,56 @@ class StartUpBatteryTests(unittest.TestCase):
         before = self.t.ledger.run_seconds
         self.assertIsNone(self.t.anchor_battery()); self.assertEqual(self.t.ledger.run_seconds, before)
 
+class DanceRequestTests(unittest.TestCase):
+    """Dances the app asks for: run once, only when standing, idle and charged enough, and Stop ends the music too."""
+    def setUp(self):
+        self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.event = lambda k, m: None
+        self.calls = []
+        m = self.t.motion
+        m._rpc = lambda method, *p: self.calls.append((method,) + p)
+        m.posture = lambda v=None: "upright"; m.steady_posture = lambda *a, **k: "upright"; m.neutral = lambda ms=800: None
+        self.t.wake_from_sleep = lambda: None; self.t.pct = lambda: 80.0; self.t.state = "idle"
+        self.short = [{"id": "dance1", "label": "Dance 1", "kind": "sing", "index": 1, "seconds": 0.05},
+                      {"id": "wave", "label": "Wave", "kind": "action", "seconds": 0.05}]
+        self.p = mock.patch.object(config, "DANCES", self.short); self.p.start()
+    def tearDown(self): self.p.stop()
+    def finish(self):
+        for _ in range(200):
+            if not self.t.performing: return
+            time.sleep(0.02)
+        self.fail("dance did not finish")
+    def test_a_music_dance_starts_once_and_is_ended(self):
+        self.assertIsNone(self.t.dance("dance1")); self.finish()
+        self.assertEqual(self.calls, [("SingAndDance", "1"), ("SingAndDance", "0")]); self.assertEqual(self.t.state, "idle")
+    def test_a_move_runs_exactly_once_never_looped(self):
+        self.assertIsNone(self.t.dance("wave")); self.finish()
+        self.assertEqual([c for c in self.calls if c[0] == "RunAction"], [("RunAction", "wave", 1)])
+    def test_only_listed_dances(self):
+        self.assertIsNotNone(self.t.dance("go_forward")); self.assertEqual(self.calls, [])
+    def test_refused_when_busy_low_or_not_standing(self):
+        self.t.state = "listening"; self.assertIn("busy", self.t.dance("wave")); self.t.state = "idle"
+        self.t.pct = lambda: 20.0; self.assertIn("battery", self.t.dance("wave")); self.t.pct = lambda: 80.0
+        self.t.motion.steady_posture = lambda *a, **k: "front"; self.assertIn("upright", self.t.dance("wave"))
+        self.assertEqual(self.calls, [])
+    def test_stop_ends_the_music_and_the_motion(self):
+        self.short[0]["seconds"] = 30
+        self.assertIsNone(self.t.dance("dance1")); time.sleep(0.1)
+        self.t.emergency_stop("test"); self.finish()
+        self.assertIn(("SingAndDance", "0"), self.calls); self.assertIn(("StopActionGroup", "stopActionGroup"), self.calls)
+    def test_a_fall_ends_the_dance(self):
+        self.short[0]["seconds"] = 30; self.assertIsNone(self.t.dance("dance1"))
+        self.t.motion.posture = lambda v=None: "front"; self.finish()
+        self.assertIn(("SingAndDance", "0"), self.calls)
+    def test_a_second_dance_is_refused_while_one_runs(self):
+        self.short[0]["seconds"] = 30; self.assertIsNone(self.t.dance("dance1"))
+        self.assertIsNotNone(self.t.dance("wave")); self.t.motion.cancel.set(); self.finish()
+    def test_the_web_route_and_the_status_list(self):
+        from tony import status
+        c = status.build_app(self.t).test_client()
+        self.assertFalse(c.post("/dance", json={"name": "nope"}).get_json()["ok"])
+        self.assertTrue(c.post("/dance", json={"name": "wave"}).get_json()["ok"]); self.finish()
+        self.assertEqual([d["id"] for d in self.t.snapshot()["dance"]["list"]], ["dance1", "wave"])
+
 class BatteryWeightTests(unittest.TestCase):
     """A minute asleep costs less of the pack than a minute of chatting, and a minute of dancing costs more."""
     def setUp(self):

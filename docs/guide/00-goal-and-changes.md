@@ -44,6 +44,7 @@ We did **not** write a robot from nothing. The factory software already moves th
 | **Gets up by itself** | A tilt sensor tells E2 if he is lying on his front or back. He runs the factory "stand up" move. | A robot that falls over should not wait for a person. At most 3 tries in 10 minutes. |
 | **Looks around, then says hello** | He looks left, right and ahead, takes a picture each time, then says one short, funny sentence about what he saw. | Like a person waking up and taking in the room. |
 | **Happy dance on the spot** | The robot's own wave, squat and twist, then one step forward, back, left and right, with the head swaying. It happens while he says hello. About 18 seconds, never further than 5 cm from where he started. | He should wake up happy and show that he can move. |
+| **Dance button** | The factory's four music dances and a few short moves, started from the app. One at a time, with Stop. | A class can see him dance without voice commands. |
 | **Personality** | A "character sheet" tells Gemini: be a happy three-year-old with grown-up knowledge, tell clever jokes, answer the question first. | Makes him pleasant to be near. |
 | **Conversation that stays open** | After the wake word, he listens for 30 seconds. You can ask again with no wake word. | Saying "Hello Hiwonder" every time is tiring. |
 | **Better listening** | The microphone trigger follows the room's noise. A short pause does not cut you off. Quiet speech is made louder before it is sent. | The first version missed words in a noisy room. |

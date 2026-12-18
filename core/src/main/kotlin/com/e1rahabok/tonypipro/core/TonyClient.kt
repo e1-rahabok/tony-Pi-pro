@@ -32,6 +32,14 @@ class TonyClient(
         request("POST", "/shutdown", "{}")
     }
 
+    /** Ask E2 to run one dance, once. Returns null when it started, or E2's reason for refusing. [stop] ends it. */
+    fun dance(id: String): String? {
+        val body = """{"name":${kotlinx.serialization.json.JsonPrimitive(id)}}"""
+        val reply = kotlinx.serialization.json.Json.parseToJsonElement(request("POST", "/dance", body)) as kotlinx.serialization.json.JsonObject
+        if ((reply["ok"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true") return null
+        return (reply["error"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "E2 did not say why."
+    }
+
     /** Wake E2 from sleep: camera back on. */
     fun wake() {
         request("POST", "/wake", "{}")

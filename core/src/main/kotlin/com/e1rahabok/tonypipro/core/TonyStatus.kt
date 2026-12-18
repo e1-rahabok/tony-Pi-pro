@@ -69,6 +69,13 @@ data class TonyHealth(
     val load1: Double? = null,
 )
 
+/** The dances E2 offers. [now] is the id of the one running, or empty. */
+@Serializable
+data class TonyDances(val now: String = "", val list: List<TonyDance> = emptyList())
+
+@Serializable
+data class TonyDance(val id: String = "", val label: String = "", val seconds: Int = 0)
+
 @Serializable
 data class TonyStatus(
     val version: String = "",
@@ -90,6 +97,7 @@ data class TonyStatus(
     val motion: TonyMotion = TonyMotion(),
     val health: TonyHealth = TonyHealth(),
     val shutdown: TonyShutdown = TonyShutdown(),
+    val dance: TonyDances = TonyDances(),
 )
 
 @Serializable

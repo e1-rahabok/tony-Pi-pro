@@ -10,7 +10,7 @@ There are three layers:
 
 ## 1. Automated tests
 
-### E2's program (Python): 156 tests
+### E2's program (Python): 164 tests
 
 ```
 python robot/tests/test_tony.py
@@ -29,13 +29,14 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Motion | 8 | The head-only session never commands the arms or legs, a tilt stops movement, stop returns to neutral |
 | Posture and get-up, Get-up flow | 10 | The right get-up for front and back, never for the side, never while carried, at most 3 tries, a fall must last before it counts |
 | Dance | 17 | The steps stay inside the radius, every action runs once and never loops, each action gets its full time, a tilt or a stop ends it, it refuses on a low battery |
+| Dance requests | 8 | A dance from the app runs once, is refused when busy, low or not standing, and Stop or a fall ends the dance and the music |
 | Sleep | 3 | The camera turns off and on, and a wake word, a typed message or the app wakes it |
 | Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 34 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone is never repaired |
 | History, History wiring | 21 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
 | Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |
 | Flow | 15 | A whole conversation, muting, "stop", battery warnings, the 20 % shutdown, no shutdown while charging, typed text, the status feed |
 
-### The app's logic (Kotlin): 65 tests
+### The app's logic (Kotlin): 66 tests
 
 ```
 ./gradlew :core:test
@@ -48,7 +49,7 @@ These test the `core` module, which has no Android code.
 | `JsonRpcClientTest` | 7 | Requests to the robot and its three reply shapes |
 | `ModeControllerTest` | 7 | The heartbeat, Stop, and unloading a mode when the link is lost |
 | `BatteryTest`, `TonyBatteryApiTest` | 13 | The voltage-to-percent curve, smoothing, and the battery buttons' requests |
-| `TonyStatusTest`, `TonyWifiTest` | 15 | Reading the status feed and the Wi-Fi report, including robots that send fewer fields |
+| `TonyStatusTest`, `TonyWifiTest` | 16 | Reading the status feed and the Wi-Fi report, including robots that send fewer fields |
 | `TonyHistoryTest` | 12 | Reading charts, runs, chat and services (also with broken points), exact lowest and highest value, the drain slope (only after the last typed voltage), the time to 20 %, gaps in a line, axis limits, and the request paths |
 | `DiscoveryTest`, `MjpegTest`, `FriendlyTimeTest` | 10 | Finding the robot, cutting the video into frames, and words like "today 8:12 am" |
 

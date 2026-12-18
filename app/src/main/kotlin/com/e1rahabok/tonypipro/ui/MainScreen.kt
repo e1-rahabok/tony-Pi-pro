@@ -1,5 +1,10 @@
 package com.e1rahabok.tonypipro.ui
 
+import androidx.compose.runtime.remember
+import com.e1rahabok.tonypipro.core.TonyDances
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -94,7 +99,7 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
     val main = @Composable { mod: Modifier ->
         val t = tony
         if (t != null && !showModes) {
-            ChatPane(t, tonyLines, onMute = { session.tonyMute(it) }, onAsk = { session.tonyAsk(it) }, onWake = { session.tonyWake() }, mod = mod)
+            ChatPane(t, tonyLines, onMute = { session.tonyMute(it) }, onAsk = { session.tonyAsk(it) }, onWake = { session.tonyWake() }, onDance = { session.tonyDance(it) }, mod = mod)
         } else {
             ModesPane(session, mod, onStart = { mode -> if (mode.movesRobot) pendingMover = mode.name else session.startMode(mode) })
         }
@@ -450,7 +455,7 @@ private fun HealthRow(label: String, value: String, color: Color? = null) {
 
 /** Display 3: the Gemini chat. What E2 heard is shown first, so you can see it understood the spoken words. */
 @Composable
-private fun ChatPane(t: TonyStatus, lines: List<TonyLine>, onMute: (Boolean) -> Unit, onAsk: (String) -> Unit, onWake: () -> Unit, mod: Modifier) {
+private fun ChatPane(t: TonyStatus, lines: List<TonyLine>, onMute: (Boolean) -> Unit, onAsk: (String) -> Unit, onWake: () -> Unit, onDance: suspend (String) -> String?, mod: Modifier) {
     var typed by rememberSaveable { mutableStateOf("") }
     val chat = lines.filter { it.kind == "heard" || it.kind == "said" || it.kind == "listen" }
     val listState = rememberLazyListState()
@@ -476,6 +481,7 @@ private fun ChatPane(t: TonyStatus, lines: List<TonyLine>, onMute: (Boolean) -> 
                 items(chat) { Bubble(it) }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (t.dance.list.isNotEmpty()) DanceButton(t.dance, onDance)
                 OutlinedTextField(
                     value = typed, onValueChange = { typed = it.take(300) }, singleLine = true,
                     placeholder = { Text("Type to E2", color = Brand.Muted) },
@@ -487,6 +493,30 @@ private fun ChatPane(t: TonyStatus, lines: List<TonyLine>, onMute: (Boolean) -> 
                     modifier = Modifier.weight(1f),
                 )
                 GlowButton("Send", onClick = { onAsk(typed); typed = "" }, enabled = typed.isNotBlank(), height = 48.dp)
+            }
+        }
+    }
+}
+
+/** E2's dances. E2 decides whether it is safe; its reason for refusing is shown. The Stop bar below ends a dance. */
+@Composable
+private fun DanceButton(dances: TonyDances, onDance: suspend (String) -> String?) {
+    var open by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    Box {
+        SoftButton(if (dances.now.isEmpty()) "Dance" else "Dancing", onClick = { open = true }, height = 48.dp)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text("He needs clear space. STOP ends a dance.", fontSize = 12.sp, color = WarnAmber, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            dances.list.forEach { d ->
+                DropdownMenuItem(
+                    text = { Text("${d.label}  ·  ${d.seconds} s") },
+                    enabled = dances.now.isEmpty(),
+                    onClick = {
+                        open = false
+                        scope.launch { onDance(d.id)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+                    },
+                )
             }
         }
     }

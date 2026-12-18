@@ -77,6 +77,7 @@ stateDiagram-v2
 - Every movement is limited again inside the robot code, and a tilt stops it.
 - **No action ever loops.** The repeat count is never `0`, because a looping action keeps going if the connection drops.
 - One factory step moves the robot about 2.5 cm. The wake-up dance moves it a few centimetres at most.
+- **Dances you ask for** (the app's Dance button) are the factory's four dances with music and a few short moves. They swing the arms and legs widely, so give him clear space. E2 starts one only when he is idle, standing still and the battery is high enough. It runs once. While it runs he does not listen for the wake word, because of the music. Stop ends it, and so does a fall.
 
 ### Battery
 

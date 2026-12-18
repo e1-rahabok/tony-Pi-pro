@@ -31,7 +31,8 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 
 - Send **shutdown or restart** (`POST /shutdown`, or the power commands on port 9030). Powering the robot off from a distance cannot be undone from here.
 - Make it **move**: the factory action commands and servo commands work without a login. E2's own commands check the robot's state first (a tilt stops movement, a low battery refuses the dance), but the factory ones do not. Anyone could also send a repeat count of `0`, which the factory software treats as "loop for ever".
-- **Stop** it, **mute** it, **wake** it, or type to it (`POST /ask`) as if you had spoken.
+- **Change its Wi-Fi settings, and possibly take full control of it**, through a factory service on port 9026 (see [issues.md](issues.md), S1).
+- **Stop** it, **make it dance** (`POST /dance`), **mute** it, **wake** it, or type to it (`POST /ask`) as if you had spoken.
 - **Change the network.** They can add a Wi-Fi network, switch the robot to it, or forget one. A robot moved to somebody else's network is out of reach of you.
 - Tell E2 the battery was **charged** or give a voltage. A false "charged" can let the pack run flat.
 - **Delete the saved history** (`POST /history/clear`).
@@ -47,8 +48,17 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 The robot's own list of open TCP ports is 22, 631, 5900, 7788, 8080, 9026, 9030 and 9040. Besides the ones above:
 
 - **631** is the printing service (CUPS). A robot has no use for it.
-- **5900** is a remote desktop (VNC). We did not check whether it asks for a password.
-- **7788** and **9026** belong to factory software. We did not find out what they do.
+- **5900** is a remote desktop (VNC). It asks for a login.
+- **9026** is a factory service that sets the Wi-Fi, with no login and full system rights. This is the most serious open door we know ([issues.md](issues.md), S1).
+- **7788** is factory software that controls several robots together, with no login (S2).
+
+To turn these factory services off (you can turn them on again with `enable --now`):
+
+```
+sudo systemctl disable --now remote multi_control_server multi_control_client
+```
+
+The factory phone app may need them to set up Wi-Fi or to control a group. E2 and this app do not.
 
 The app's Health view lists the services that run on the robot (Services), so you can see what else is there. See also [issues.md](issues.md), M16.
 
@@ -109,7 +119,7 @@ This is not a security audit.
 
 - No independent review.
 - No penetration test.
-- No check of the factory software for faults. It is Hiwonder's. We changed it only with small patches, kept as text in `robot-patches/`. We cannot say that code is free of holes.
+- No full check of the factory software. We read parts of it and listed what we found in [issues.md](issues.md). It is Hiwonder's. We changed it only with small patches, kept as text in `robot-patches/`. We cannot say that code is free of holes.
 - No test of the Raspberry Pi OS, of SSH settings, or of what an attacker on the same Wi-Fi could really reach.
 - We did not test how the robot behaves under a flood of requests.
 - We cannot prove that none of the software we use (Python packages, the app's libraries, Gemini's client) has a fault.

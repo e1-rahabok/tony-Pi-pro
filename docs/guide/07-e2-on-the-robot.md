@@ -106,6 +106,14 @@ All settings are in `robot/tony/config.py`, with a comment for each.
 
 The **personality** is a plain text file, `robot/tony/character.txt`. Open it, change the description, deploy, restart. This is the easiest way to make the robot your own.
 
+## Dances from the app
+
+Tap **Dance**, next to the message box, and choose one. There are four dances with music (about 1 minute each) and a few short moves. They come with the robot.
+
+- Give him clear space. The arms and legs swing widely.
+- He starts only when he is idle, standing still and the battery is high enough. If not, the app shows why.
+- **STOP** ends the dance and the music.
+
 ## The happy dance at wake-up
 
 At wake-up E2 looks left, right and ahead, takes a picture at each, then (if the dance is on) dances on the spot **while he speaks**. The dance uses the robot's own full-body action files, so the arms swing high and the body moves in a natural way. The order is: a wave, a squat and stand-up, a body twist, then one walking step forward, back, left and right. The head sways the whole time. It takes about 18 seconds. Each action runs once and gets its full time, because the robot ignores a new action while one is still running. Our own small arm moves (`TONY_ARMS=1`) were too small to look good, so they stay off. Set `TONY_DANCE_STEPS` higher for more steps. He uses fewer if your steps are long. His greeting then talks about what he saw.

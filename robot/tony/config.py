@@ -190,3 +190,19 @@ BATTERY_WEIGHT_ASLEEP = float(os.environ.get("TONY_BATTERY_WEIGHT_ASLEEP", "0.25
 BATTERY_WEIGHT_WAITING = float(os.environ.get("TONY_BATTERY_WEIGHT_WAITING", "0.7"))
 BATTERY_WEIGHT_ACTIVE = float(os.environ.get("TONY_BATTERY_WEIGHT_ACTIVE", "1.0"))
 BATTERY_WEIGHT_MOVING = float(os.environ.get("TONY_BATTERY_WEIGHT_MOVING", "1.7"))
+
+# Dances the app can ask for. "sing" is one of the factory's four dances with music (SingAndDance); "action" is one factory action
+# file, run once. `seconds` is the length of the file, so E2 knows when it has finished. Only moves that end standing are listed,
+# except dance2, after which E2 stands up straight himself.
+DANCES = (
+    {"id": "dance1", "label": "Dance 1 (music)", "kind": "sing", "index": 1, "seconds": 51},
+    {"id": "dance2", "label": "Dance 2 (music)", "kind": "sing", "index": 2, "seconds": 68},
+    {"id": "dance3", "label": "Dance 3 (music)", "kind": "sing", "index": 3, "seconds": 82},
+    {"id": "dance4", "label": "Dance 4 (music)", "kind": "sing", "index": 4, "seconds": 56},
+    {"id": "wave", "label": "Wave", "kind": "action", "seconds": 3.6},
+    {"id": "bow", "label": "Bow", "kind": "action", "seconds": 4.5},
+    {"id": "twist", "label": "Twist", "kind": "action", "seconds": 3.9},
+    {"id": "wing_chun", "label": "Wing Chun", "kind": "action", "seconds": 2.2},
+    {"id": "chest", "label": "Chest", "kind": "action", "seconds": 9},
+    {"id": "wings_up", "label": "Wings up", "kind": "action", "seconds": 11},
+)

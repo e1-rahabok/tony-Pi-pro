@@ -486,6 +486,13 @@ class RobotSession(private val app: Application) {
 
     fun tonyGetUp() = tonyCall("Get up") { it.getUp() }
 
+    /** Null when the dance started, otherwise why it did not, in words to show. */
+    suspend fun tonyDance(id: String): String? = try {
+        tonyWifi { it.dance(id) }
+    } catch (e: Exception) {
+        "Dance failed: ${e.message}"
+    }
+
     fun tonyMute(on: Boolean) = tonyCall(if (on) "Mute" else "Unmute") { it.mute(on) }
 
     /** A typed message. It runs on the robot exactly like something you said. */

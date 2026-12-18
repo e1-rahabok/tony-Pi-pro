@@ -97,6 +97,12 @@ def build_app(tony):
         threading.Thread(target=tony.try_get_up, args=("asked from the app",), daemon=True).start()
         return jsonify(ok=True, started=True)      # takes up to ~30 s; watch state "getting up" in /status
 
+    @app.route("/dance", methods=["POST"])
+    def dance():
+        """Run one dance from the list in /status, once. POST /stop ends it."""
+        why = tony.dance(str((request.get_json(silent=True) or {}).get("name", "")))
+        return jsonify(ok=why is None, error=why)
+
     @app.route("/wake", methods=["POST"])
     def wake():
         tony.wake_from_sleep()

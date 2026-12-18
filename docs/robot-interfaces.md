@@ -43,7 +43,7 @@ Replies carry a `result` in one of three shapes (seen on the real robot): `echo`
 - `RunAction(name, times)`: `name` is a string. Numbers `"0"`..`"35"` map to named actions through the robot's `ActionGroupDict`. Any other string is treated as an action file name. `times` is a count, and **`0` means loop forever**. `"0"` as the name stops the current action.
 - `StopActionGroup("stopActionGroup")`: stops the running action group. The argument must be exactly that string.
 - `StandUp()`: starts the fall-recovery routine (reads the IMU, then runs `stand_up_front` or `stand_up_back`).
-- `SingAndDance(param)`: **verify** parameters.
+- `SingAndDance(param)`: `"1"` to `"4"` start one of four dances with music and return at once. `"0"` stops the dance and the music, then stands the robot up.
 
 Action numbers: 0 stand, 1 go forward, 2 back, 3 move left, 4 move right, 5 push-ups, 6 sit-ups, 7 turn left, 8 turn right, 9 wave, 10 bow, 11 squat, 12 celebrate, 13 left kick, 14 right kick, 15 Wing Chun, 16 left hook, 17 right hook, 18 left side kick, 19 right side kick, 20 stand up from front fall, 21 stand up from back fall, 22 twist, 23 stand (slow), 24 march in place, 25 bow, 35 weightlifting.
 
@@ -155,6 +155,7 @@ E2 serves a small web API next to the factory ports. Like them it has no authent
 | `POST /stop` | none | Stops speaking and moving |
 | `POST /mute` | `{"muted": true}` | Mutes or unmutes the voice |
 | `POST /wake` | none | Wakes E2 from sleep |
+| `POST /dance` | `{"name": "wave"}` | Runs one dance once. The names are in `dance.list` in `/status`. Answers `ok: false` with a reason when E2 will not. `POST /stop` ends it |
 | `POST /ask` | `{"text": "..."}` | A typed message, up to 300 characters, handled like speech. 409 if E2 is busy, 400 if empty |
 | `POST /getup` | none | Starts a get-up and returns at once (see below) |
 | `POST /shutdown` | none | Starts the logged shutdown. The steps appear in `/status` |

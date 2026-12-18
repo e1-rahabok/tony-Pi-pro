@@ -174,7 +174,17 @@ def status():
                 "fidgets": 3, "posture": "upright", "fallen": False},
         health={"cpu_temp_c": 52.1, "wifi_dbm": -52, "load1": 0.4},
         shutdown={"active": bool(state["steps"]), "steps": [{"t": "", "text": x} for x in state["steps"]]},
+        dance={"now": state.get("dance", ""), "list": [{"id": i, "label": n, "seconds": s} for i, n, s in (
+            ("dance1", "Dance 1 (music)", 51), ("dance2", "Dance 2 (music)", 68), ("dance3", "Dance 3 (music)", 82),
+            ("dance4", "Dance 4 (music)", 56), ("wave", "Wave", 4), ("bow", "Bow", 4))]},
     )
+
+
+@app.route("/dance", methods=["POST"])
+def dance():
+    state["dance"] = (request.get_json(silent=True) or {}).get("name", "")
+    print("dance:", state["dance"], flush=True)
+    return jsonify(ok=True)
 
 
 @app.route("/transcript")
@@ -271,6 +281,7 @@ def ask():
 
 @app.route("/stop", methods=["POST"])
 def stop():
+    state["dance"] = ""
     return jsonify(ok=True)
 
 

@@ -68,6 +68,7 @@ class Motion:
         self.body_moved = False         # True once an arm or leg gesture has been sent since the last full neutral
         self.cancel = threading.Event()  # set by stop(): a dance in progress ends at once
         self.dancing = False
+        self.singing = False
 
     def _rpc(self, method, *params):
         body = {"jsonrpc": "2.0", "method": method, "params": list(params), "id": 1}
@@ -187,6 +188,11 @@ class Motion:
         """Used by 'stop' and by errors: back to the stand pose and no fidgets for a minute."""
         self.disabled_until = time.time() + 60
         self.cancel.set()
+        if self.singing:
+            try:
+                self._rpc("SingAndDance", "0")                     # ends the music and the dance, then stands
+            except RpcError:
+                pass
         if self.dancing:
             try:
                 self._rpc("StopActionGroup", "stopActionGroup")     # ends a walking step that is running
@@ -276,6 +282,43 @@ class Motion:
                 self.neutral(700)
             except RpcError:
                 pass
+
+    def perform(self, dance):
+        """One dance or move from config.DANCES, run ONCE. Returns None when it finished, or a sentence saying why it stopped.
+        A dance leans far on purpose, so only a fall (lying down, seen twice a second apart) ends it early."""
+        self.cancel.clear()
+        sing = dance["kind"] == "sing"
+        self.dancing, self.singing = True, sing
+        self.last_gesture = dance["label"]
+        why = None
+        try:
+            with self.lock:
+                self.body_moved = True
+                if sing:
+                    self._rpc("SingAndDance", str(dance["index"]))
+                else:
+                    self._rpc("RunAction", dance["id"], 1)
+            end, lying = time.monotonic() + float(dance["seconds"]), 0
+            while time.monotonic() < end:
+                if self.cancel.wait(min(1.0, max(0.0, end - time.monotonic()))):
+                    return "stopped"
+                lying = lying + 1 if self.posture() in ("front", "back", "side") else 0
+                if lying >= 2:
+                    why = "he fell over"
+                    break
+            return why
+        finally:
+            self.dancing = self.singing = False
+            if not self.cancel.is_set():                            # stop() already stood him up
+                try:
+                    if sing:
+                        self._rpc("SingAndDance", "0")
+                    else:
+                        self._rpc("StopActionGroup", "stopActionGroup")
+                    if why is None:
+                        self.neutral(700)
+                except RpcError:
+                    pass
 
     def _dance_action(self, name, seconds):
         """Run one of the robot's own actions ONCE (never 0, never a loop) and keep the head swaying until it has finished.

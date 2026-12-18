@@ -25,6 +25,7 @@ class Tony:
         self.memory = Memory()
         self.motion = Motion()
         self.getup_times = []; self.fallen = False; self.lying_since = None; self.woke = False; self.asleep = False; self.last_activity = time.monotonic(); self.shutdown_steps = []; self.shutting_down = False
+        self.performing = ""; self.dance_lock = threading.Lock()
         self.voice = Voice()
         self.camera = Camera()
         self.photos = Photos()
@@ -85,6 +86,7 @@ class Tony:
                        "last_error": self.motion.last_error, "legs_enabled": config.LEGS_ENABLED, "posture": self.motion.posture() if self.state != "getting up" else "getting up", "fallen": self.fallen, "fidgets": self.fidget_count},
             "health": self.health(),
             "shutdown": {"active": self.shutting_down, "steps": list(self.shutdown_steps)},
+            "dance": {"now": self.performing, "list": [{"id": d["id"], "label": d["label"], "seconds": int(round(d["seconds"]))} for d in config.DANCES]},
         }
 
     def health(self):
@@ -356,6 +358,40 @@ class Tony:
         self.voice.shut_up()
         self.motion.stop()
 
+    # ---------- dances the app asks for ----------
+    def dance(self, name):
+        """Starts a dance from config.DANCES in the background. Returns None, or a sentence saying why E2 will not."""
+        d = next((x for x in config.DANCES if x["id"] == name), None)
+        if d is None:
+            return "I do not know that dance."
+        with self.dance_lock:
+            if self.performing or self.shutting_down or self.state not in ("idle",):
+                return "I am busy. Try again when I am idle."
+            pct = self.pct()
+            if pct is not None and pct < config.DANCE_MIN_BATTERY:
+                return "My battery is too low to dance."
+            self.wake_from_sleep()
+            if self.motion.steady_posture(1.0) != "upright":
+                return "I am not standing still and upright."
+            self.performing = d["id"]
+            self.state = "dancing"
+
+        def job():
+            try:
+                self.event("dance", d["label"])
+                why = self.motion.perform(d)
+                if why:
+                    self.event("dance", "%s stopped: %s" % (d["label"], why))
+            except Exception as e:
+                self.event("error", "dance failed: %s" % e)
+            finally:
+                self.last_activity = time.monotonic()
+                self.performing = ""
+                if self.state == "dancing":
+                    self.state = "idle"
+        threading.Thread(target=job, daemon=True).start()
+        return None
+
     # ---------- people ----------
     def identify(self):
         if not self.faces:
@@ -625,6 +661,9 @@ class Tony:
         next_fidget = time.monotonic() + random.uniform(config.FIDGET_MIN_SECONDS, config.FIDGET_MAX_SECONDS)
         while not self.quit.is_set():
             lvl = self.battery_gate()
+            if self.performing:                     # dancing: the music would set off the wake word, and a lean is not a fall
+                time.sleep(0.5)
+                continue
             self.watch_for_fall()
             if self.maybe_shutdown_empty(lvl):
                 break

@@ -54,6 +54,14 @@ class TonyStatusTest {
     }
 
     @Test
+    fun parsesTheDances_andAnOlderRobotHasNone() {
+        val s = TonyJson.parseStatus("""{"dance":{"now":"wave","list":[{"id":"wave","label":"Wave","seconds":4}]}}""")
+        assertEquals("wave", s.dance.now)
+        assertEquals(TonyDance("wave", "Wave", 4), s.dance.list.single())
+        assertEquals(emptyList<TonyDance>(), TonyJson.parseStatus("{}").dance.list)
+    }
+
+    @Test
     fun parsesTheTranscript() {
         val lines = TonyJson.parseTranscript("""[{"at":1797400000.5,"kind":"heard","text":"hello"},{"at":1797400003.1,"kind":"said","text":"Hi!"}]""")
         assertEquals(2, lines.size)
