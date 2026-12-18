@@ -118,6 +118,7 @@ VENDOR_SERVICES = [s.strip() for s in os.environ.get("TONY_VENDOR_SERVICES", "to
 
 # Break dance at wake-up (see choreography.py). TONY_DANCE=1 turns it on. It goes down to the floor, so he needs clear space.
 DANCE_ENABLED = os.environ.get("TONY_DANCE", "0") == "1"
+DANCE_SETTLE_SECONDS = 2.0      # wait after a part of the break dance, before standing and checking
 DANCE_MIN_BATTERY = 35                                                        # no dancing on a low battery
 # The factory action files the routine is cut from (read only), and E2's own folder where he keeps the result.
 VENDOR_ACTIONS_DIR = os.environ.get("TONY_VENDOR_ACTIONS", "/home/pi/TonyPi/ActionGroups")

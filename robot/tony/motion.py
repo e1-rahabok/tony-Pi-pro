@@ -242,7 +242,7 @@ class Motion:
         self.dancing = True
         try:
             for i, (name, seconds) in enumerate(parts):
-                if i and self.steady_posture(1.0) != "upright":
+                if i and not self._settled():
                     self.last_error = "dance: not on his feet, so no floor moves"
                     return False
                 if self.cancel.is_set():
@@ -269,6 +269,22 @@ class Motion:
                     self.neutral(700)
                 except RpcError:
                     pass
+
+    def _settled(self):
+        """Between the parts: let the last move finish (the robot plays a file a little slower than its frame times), stand
+        straight, then look up to three times whether he is standing still."""
+        if self.cancel.wait(config.DANCE_SETTLE_SECONDS):
+            return False
+        try:
+            self.neutral(600)
+        except RpcError:
+            return False
+        for _ in range(3):
+            if self.cancel.wait(0.7):
+                return False
+            if self.steady_posture(1.0) == "upright":
+                return True
+        return False
 
     def perform(self, dance):
         """One dance or move from config.DANCES, run ONCE. Returns None when it finished, or a sentence saying why it stopped.

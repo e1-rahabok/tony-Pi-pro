@@ -287,6 +287,7 @@ class BreakDanceTests(unittest.TestCase):
         self.build = choreography.build
         self.p = [mock.patch.object(config, "DANCE_ENABLED", True),
                   mock.patch.object(choreography, "build", lambda: [("../a", 0.05), ("../b", 0.05)])]
+        self.p.append(mock.patch.object(config, "DANCE_SETTLE_SECONDS", 0))
         for x in self.p: x.start()
     def tearDown(self):
         for x in self.p: x.stop()
@@ -315,6 +316,9 @@ class BreakDanceTests(unittest.TestCase):
         with mock.patch.object(choreography, "build", lambda: [("../a", 5), ("../b", 5)]):
             self.assertFalse(self.mo.happy_dance(80))
         self.assertEqual(self.runs(), [("../a", 1)]); self.assertIn("StopActionGroup", [c[0] for c in self.calls])
+    def test_a_wobble_between_the_parts_is_given_time_to_settle(self):
+        seen = iter(["upright", "other", "upright"]); self.mo.steady_posture = lambda *a, **k: next(seen)
+        self.assertTrue(self.mo.happy_dance(80)); self.assertEqual(len(self.runs()), 2)
     def test_stop_ends_it(self):
         with mock.patch.object(choreography, "build", lambda: [("../a", 30), ("../b", 30)]):
             t = threading.Timer(0.1, self.mo.stop); t.start()
