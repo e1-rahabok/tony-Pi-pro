@@ -124,7 +124,7 @@ class Tony:
 
     def anchor_battery(self):
         """At start-up, trust the board's voltage when it says the pack is much fuller than the run-time count (never the other way)."""
-        if config.BATTERY_SENSOR_TRUSTED or not self.volts:
+        if not config.BATTERY_ANCHOR_ENABLED or config.BATTERY_SENSOR_TRUSTED or not self.volts:
             return None
         before = self.ledger.percent()
         raised = self.ledger.raise_from_volts(self.volts)

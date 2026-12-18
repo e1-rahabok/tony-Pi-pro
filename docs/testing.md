@@ -10,7 +10,7 @@ There are three layers:
 
 ## 1. Automated tests
 
-### E2's program (Python): 155 tests
+### E2's program (Python): 156 tests
 
 ```
 python robot/tests/test_tony.py
@@ -21,7 +21,7 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Group | Tests | What it protects |
 |---|---|---|
 | Battery, Ledger, Battery wiring | 22 | The run-time count is saved, a restart does not reset it, a time jump is not counted, only a person resets it, a flat end makes E2 ask if you charged, the display voltage sets the estimate, a damaged file never crashes |
-| Start-up battery | 3 | A stale low count is raised from the start-up voltage so E2 does not shut down, no reading changes nothing, a count that is about right is left alone |
+| Start-up battery | 4 | The start-up voltage changes nothing unless switched on. When on: a stale low count is raised, no reading changes nothing, a count that is about right is left alone |
 | Battery weights | 5 | A minute asleep counts less than a minute of chatting and a minute of dancing counts more, each state picks its weight, and the status carries the four "time left" figures |
 | Shutdown | 5 | Steps are logged in order, the factory service is stopped first, power-off comes last, "goodbye" is only logged if it was spoken, a second request does nothing |
 | Vendor stop, Vendor services | 3 | A factory service that ignores the stop signal is killed after a time limit |

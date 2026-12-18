@@ -394,6 +394,7 @@ class LedgerTests(unittest.TestCase):
 class StartUpBatteryTests(unittest.TestCase):
     """The case that shut E2 down: the count said 20 % while the pack read about 11.4 V (40 %) at rest. The board reads 0.2 V high."""
     def setUp(self):
+        p = mock.patch.object(config, "BATTERY_ANCHOR_ENABLED", True); p.start(); self.addCleanup(p.stop)
         self.d = tempfile.mkdtemp(); self.path = os.path.join(self.d, "battery_state.json")
         self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock()
         self.t.ledger = battery.Ledger(self.path, budget_minutes=60); self.t.events = []
@@ -404,6 +405,10 @@ class StartUpBatteryTests(unittest.TestCase):
         self.assertIsNotNone(self.t.anchor_battery())
         self.assertNotIn(self.t.level(), ("stop", "critical"))
         self.assertTrue(any(k == "battery" and "using the voltage" in x for k, x in self.t.events))
+    def test_off_by_default_because_the_board_reads_high(self):
+        with mock.patch.object(config, "BATTERY_ANCHOR_ENABLED", False):
+            self.t.ledger.run_seconds = 60 * 60; self.t.volts = 12.6
+            self.assertIsNone(self.t.anchor_battery()); self.assertEqual(self.t.level(), "stop")
     def test_nothing_changes_without_a_voltage_reading(self):
         self.t.ledger.run_seconds = 60 * 60; self.t.volts = None
         self.assertIsNone(self.t.anchor_battery()); self.assertEqual(self.t.level(), "stop")

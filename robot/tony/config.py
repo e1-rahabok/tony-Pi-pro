@@ -99,6 +99,9 @@ BATTERY_SENSOR_TRUSTED = os.environ.get("TONY_BATTERY_SENSOR_TRUSTED", "0") == "
 RUN_SHUTDOWN_MINUTES = float(os.environ.get("TONY_RUN_SHUTDOWN_MINUTES", "60"))
 # At start-up the board's voltage can only RAISE the run-time count, and only when it says the pack is this many points fuller.
 # A loaded pack reads low, never high, so a higher reading is real. A charger plugged in reads high: see docs/issues.md.
+# Raising the count from the start-up voltage is OFF: the board read 12.6 V when the display read 11.9 V. A count that is too
+# high can stop the low-battery shutdown in time. TONY_BATTERY_ANCHOR=1 turns it on.
+BATTERY_ANCHOR_ENABLED = os.environ.get("TONY_BATTERY_ANCHOR", "0") == "1"
 BATTERY_ANCHOR_GAP_PERCENT = float(os.environ.get("TONY_BATTERY_ANCHOR_GAP", "15"))
 # The board read 12.6 V when the display read 12.4 V. So the start-up check takes this much off the board's voltage first. One reading is
 # all we have: if the real gap is smaller, the count is a little low, which is the safe side.

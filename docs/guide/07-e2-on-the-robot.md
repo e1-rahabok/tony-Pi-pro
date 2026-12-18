@@ -165,7 +165,7 @@ E2 does not shut down in the first minute after boot (start-up). He never shuts 
 
 - Say: "I am charged" (or "I charged you", "the battery is full").
 - Or tap **Charged** under the gauge in the app.
-- At start-up, E2 also reads the voltage. If it shows a much fuller battery than the count, he uses the voltage.
+- After charging, always tell him. If you do not, he keeps the old low count and may shut down.
 - Or tap **Set voltage** and type the number on the robot's display, for example 11.5. E2 sets his estimate from this number.
 
 Sometimes the last run ended with a flat (empty) battery. Or it ended without a clean stop while the estimate was already low. Then E2 asks at the next wake-up: "Did you charge me? Please say: I am charged." If nobody answers, he powers off again cleanly after about a minute. This protects a pack that is really flat. The app shows "Charge not confirmed" until you tell him.
