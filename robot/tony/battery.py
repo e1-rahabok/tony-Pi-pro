@@ -187,7 +187,7 @@ class Ledger:
         """At start-up: when the board's voltage says the pack is at least `gap` points fuller than the count, trust the voltage.
         It only ever raises the count, so it cannot make E2 run flat. Returns the new percent, or None when nothing changed."""
         gap = config.BATTERY_ANCHOR_GAP_PERCENT if gap is None else gap
-        p = percent_exact(volts)
+        p = percent_exact(volts - config.BATTERY_ANCHOR_MARGIN_VOLTS)
         if p is None or p < self.percent() + gap:
             return None
         span = 100.0 - config.BATTERY_SHUTDOWN_PERCENT

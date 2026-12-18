@@ -377,20 +377,20 @@ class LedgerTests(unittest.TestCase):
         l.run_seconds = 60 * 60; self.assertEqual(round(l.percent()), 20); self.assertEqual(l.minutes_left(), 0)
     def test_start_up_voltage_raises_a_count_that_is_far_too_low(self):
         l = self.new(); l.run_seconds = 60 * 60                     # the count says 20 %, the shutdown line
-        got = l.raise_from_volts(11.4)                              # the display read 11.4 V at rest
+        got = l.raise_from_volts(11.6)                              # the board read 11.6 V: about 11.4 V after the margin, 40 %
         self.assertIsNotNone(got); self.assertAlmostEqual(l.percent(), 40, delta=1)      # 11.4 V is about 40 %
         self.assertGreater(l.minutes_left(), 10)
     def test_start_up_voltage_never_lowers_the_count(self):
         l = self.new(); l.run_seconds = 10 * 60                     # the count says about 87 %
         before = l.run_seconds
-        self.assertIsNone(l.raise_from_volts(11.4))                 # a lower voltage is ignored
+        self.assertIsNone(l.raise_from_volts(11.6))                 # a lower voltage is ignored
         self.assertEqual(l.run_seconds, before)
     def test_start_up_voltage_ignores_a_small_gap(self):
         l = self.new(); l.run_seconds = 30 * 60                     # the count says 60 %
-        self.assertIsNone(l.raise_from_volts(11.9))                 # 11.9 V is about 66 %: inside the 15-point gap
+        self.assertIsNone(l.raise_from_volts(12.1))                 # 11.9 V after the margin is about 66 %: inside the 15-point gap
         self.assertEqual(l.run_seconds, 30 * 60)
     def test_start_up_voltage_change_is_saved(self):
-        l = self.new(); l.run_seconds = 60 * 60; l.raise_from_volts(11.4)
+        l = self.new(); l.run_seconds = 60 * 60; l.raise_from_volts(11.6)
         again = self.new(); self.assertAlmostEqual(again.percent(), 40, delta=1)
     def test_a_restart_does_not_reset_the_estimate(self):
         l = self.new(); l.run_seconds = 40 * 60; l.mark_clean()
@@ -433,14 +433,14 @@ class LedgerTests(unittest.TestCase):
             self.assertNotEqual(b.classify(no)[0], "charged", no)
 
 class StartUpBatteryTests(unittest.TestCase):
-    """The case that shut E2 down: the count said 20 % while the pack read 11.4 V (about 40 %) at rest."""
+    """The case that shut E2 down: the count said 20 % while the pack read about 11.4 V (40 %) at rest. The board reads 0.2 V high."""
     def setUp(self):
         self.d = tempfile.mkdtemp(); self.path = os.path.join(self.d, "battery_state.json")
         self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock()
         self.t.ledger = battery.Ledger(self.path, budget_minutes=60); self.t.events = []
         self.t.event = lambda kind, text: self.t.events.append((kind, text))
     def test_a_stale_low_count_is_raised_and_the_robot_does_not_shut_down(self):
-        self.t.ledger.run_seconds = 60 * 60; self.t.volts = 11.4
+        self.t.ledger.run_seconds = 60 * 60; self.t.volts = 11.6
         self.assertEqual(self.t.level(), "stop")
         self.assertIsNotNone(self.t.anchor_battery())
         self.assertNotIn(self.t.level(), ("stop", "critical"))
@@ -449,7 +449,7 @@ class StartUpBatteryTests(unittest.TestCase):
         self.t.ledger.run_seconds = 60 * 60; self.t.volts = None
         self.assertIsNone(self.t.anchor_battery()); self.assertEqual(self.t.level(), "stop")
     def test_a_count_that_is_about_right_is_left_alone(self):
-        self.t.ledger.run_seconds = 40 * 60; self.t.volts = 11.4     # the count says about 47 %
+        self.t.ledger.run_seconds = 40 * 60; self.t.volts = 11.6     # the count says about 47 %
         before = self.t.ledger.run_seconds
         self.assertIsNone(self.t.anchor_battery()); self.assertEqual(self.t.ledger.run_seconds, before)
 
