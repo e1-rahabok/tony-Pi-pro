@@ -83,6 +83,7 @@ If a row says "not yet", treat the feature as untested. Test it yourself, with t
 
 - **Replies take 5 to 7 seconds.** The voice is a turn-by-turn exchange, not a live call.
 - **The battery estimate is a guess.** The 60 minutes from full to the 20 % line is not measured. A person says when the pack is charged or gives the display voltage.
+- **Charging has no indicator and no limit.** Nothing tells you when the pack is full, and nothing stops the charge at about 90 %. Use the display voltage and your own timing ([issues](../issues.md), M17).
 - **Noisy rooms** hurt recognition. A closer microphone is the real fix.
 - **The robot has no clock chip.** Its time is wrong until it joins a network.
 - **The factory software owns the camera mode.** E2 reads frames from it. If the factory software stops, so does E2's camera.
