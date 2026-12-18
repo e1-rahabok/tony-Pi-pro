@@ -130,6 +130,7 @@ Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows wha
 | F2 | Unplug the network cable, reboot, and wait 2 minutes. | The robot joined the home network by itself. Gemini still answers. |
 | F3 | Save the phone hotspot as Phone hotspot. Switch the robot on with the hotspot off and no cable. Switch the hotspot on after a minute. | The robot joins the hotspot within about 10 seconds. |
 | F4 | With no known network and no cable, wait about 3 minutes. | The robot says once: please switch on your phone hotspot. |
+| F5 | With the cable out and the robot on the home Wi-Fi, run `sudo nmcli con down <home network>` on the robot. Start `sudo sh -c 'sleep 100; nmcli con up <home network>' &` first as a way back. | The robot answers again in about 15 seconds, and the log says "I can see <network>. Joining it." |
 
 ## Known gaps
 

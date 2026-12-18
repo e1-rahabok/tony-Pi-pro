@@ -65,7 +65,7 @@ The home network is a mesh of four routers (TP-Link HB710). Each router is a "no
 4. **Network order.** NetworkManager's `autoconnect-priority` is **100** for home, **50** for a phone hotspot and **10** for any other place. The app's Wi-Fi screen sets it with a Home / Phone hotspot / Other label on each saved network. Only the plain home network name is saved. The robot's Wi-Fi chip is Wi-Fi 5, so it cannot use a Wi-Fi 7 name.
 
 **Not done**
-5. **Set the Wi-Fi country on the robot to match the router.** The nodes announce different countries and the robot flips between them. Low risk, low gain.
+5. **Set the Wi-Fi country on the robot to match the router.** The robot's country is set to HK. The nodes announce different countries and the robot flips between them. This is a system setting outside E2's folder, so it needs the owner's approval. Low risk, low gain.
 6. **Test the phone hotspot join** with the phone hotspot on. On the phone, set the hotspot to stay on with no timeout, and allow 2.4 GHz.
 
 **On the router (only its owner can do this)**

@@ -301,9 +301,9 @@ class Wifi:
                 rc, _, _ = self.nm("con", "up", "id", ssid, timeout=45)
                 ok = rc == 0 and self.wlan_state() == (True, ssid)
                 if ok:
-                    self.last_switch = "Connected to %s." % ssid
+                    self.last_switch = "Joined %s." % ssid
                 else:
-                    self.last_switch = "Could not connect to %s." % ssid
+                    self.last_switch = "Could not join %s." % ssid
                     if previous and previous != ssid:
                         self.nm("con", "up", "id", previous, timeout=45)
                         self.last_switch += " Went back to %s." % previous

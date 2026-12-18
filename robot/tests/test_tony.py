@@ -600,7 +600,7 @@ class WifiTests(unittest.TestCase):
         for _ in range(100):
             if not self.w.switching: break
             time.sleep(0.02)
-        self.assertEqual(self.nm.active, "Hotel"); self.assertIn("Connected to Hotel", self.w.last_switch)
+        self.assertEqual(self.nm.active, "Hotel"); self.assertIn("Joined Hotel", self.w.last_switch)
     def test_use_refuses_an_unsaved_network(self):
         with self.assertRaises(wifi.WifiError): self.w.use("Nowhere")
     def test_the_password_is_never_in_an_error_message(self):
