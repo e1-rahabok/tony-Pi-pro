@@ -98,11 +98,24 @@ Tap **Character** at the top of the app. You can change:
 
 - **Presenting mode:** quiet and short, for a talk or a customer.
 - **Little steps:** now and then one step forward and one back, also when you ask him to walk or come. **Turn this off when he stands on a table.** He cannot see the edge.
+- **"Hey E2":** wakes him, as well as "Hello Hiwonder". Turn it off if other talk wakes him.
 - **Live voice:** answers in about a second.
 - **Voice** and **pitch** (higher sounds smaller).
 - **Who he is:** the text that tells Gemini how E2 talks and behaves. **Use built-in** puts the original text back.
 
 The robot keeps the changes. They work from the next sentence, with no new install.
+
+## "Hey E2"
+
+The voice module knows only "Hello Hiwonder". For "Hey E2", put a small speech model on the robot once, then restart E2:
+
+```bash
+bash tools/setup_hey_e2.sh --host pi@<robot-ip>
+```
+
+It downloads about 90 MB into E2's own data folder. Without it, E2 works as before, and `/status` shows the reason under `hey_e2`.
+
+To cut in while he is talking, say "Hello Hiwonder".
 
 ## What E2 does, and the settings that change it
 
@@ -119,6 +132,7 @@ You change what E2 does with **environment variables** in the service. A variabl
 | `TONY_AUTO_GETUP` | `1` | `0` means he does not get up by himself. |
 | `TONY_ARMS` | `1` | `0` keeps his arms still. |
 | `TONY_LEGS` | `1` | `0` keeps his legs still: no sway and no steps. |
+| `TONY_HEY_E2` | `1` | `0` turns "Hey E2" off. The app's **"Hey E2"** switch does the same. |
 | `TONY_STEPS` | `1` | `0` stops the little step forward and back. The app's **Little steps** switch does the same. |
 | `TONY_SHUTDOWN_ON_EMPTY` | `1` | `0` turns off the clean shutdown at 20 %. |
 | `TONY_DANCE` | `0` | `1` turns on the break dance at wake-up. In this dance he goes down to the floor. So he needs clear, flat space. |

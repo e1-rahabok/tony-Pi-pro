@@ -39,6 +39,7 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 
 ### What leaves the robot
 
+- **While E2 waits, his microphone is open** for "Hey E2". A small model on the robot listens for those words only. Nothing is recorded or sent. The **"Hey E2"** switch in the app turns this off.
 - **Speech and camera pictures go to Google** (Gemini) over HTTPS, to be understood. During a conversation the microphone is streamed, with a picture every 2 seconds. A picture goes with every typed message.
 - **Anyone on the same network can change how E2 talks** (`POST :9040/settings`) and start him listening (`POST :9040/listen`). Like the other ports, these have no password. Read Google's terms for the API you use.
 - **Photos you ask for go to E2's own Google Photos account.** The sign-in token can only add pictures. It cannot read the library.

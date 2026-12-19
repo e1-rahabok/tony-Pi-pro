@@ -8,6 +8,7 @@ It needs the Gemini key in the environment and E2's program in /home/pi/tony_app
 """
 import base64
 import concurrent.futures as cf
+import hashlib
 import json
 import os
 import re
@@ -154,10 +155,23 @@ def head_directions():
 
 # ---------- listening, voice, conversation ----------
 def adult_says(text):
-    body = {"contents": [{"role": "user", "parts": [{"text": text}]}],
-            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": "Charon"}}}}
-    data = gemini.generate(config.TTS_MODEL, body, timeout=60)
-    return base64.b64decode(data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"])
+    """A grown-up voice for the spoken checks. Made once and kept on the robot: speech models allow few sentences a day."""
+    kept = os.path.join(config.DATA_DIR, "qa_audio", hashlib.sha1(text.encode("utf-8")).hexdigest()[:16] + ".pcm")
+    if os.path.exists(kept):
+        with open(kept, "rb") as f:
+            return f.read()
+    ask_for = {"contents": [{"role": "user", "parts": [{"text": text}]}],
+               "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": "Charon"}}}}
+    try:
+        data = gemini.generate(config.TTS_MODEL, ask_for, timeout=60)
+    except gemini.GeminiError:
+        ask_for["generationConfig"]["speechConfig"]["voiceConfig"] = {"prebuiltVoiceConfig": {"voiceName": "Charon"}}
+        data = gemini.generate(config.TTS_FALLBACK_MODEL, ask_for, timeout=60)
+    pcm = base64.b64decode(data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"])
+    os.makedirs(os.path.dirname(kept), exist_ok=True)
+    with open(kept, "wb") as f:
+        f.write(pcm)
+    return pcm
 
 
 def listening():
@@ -270,6 +284,31 @@ def live_talk():
     requests.post(E2 + "/stop", timeout=5)
 
 
+def hey_e2():
+    """His own speaker says "Hey E2" to his microphone, turned down to a person's loudness. The voice module plays no part."""
+    name, quiet = 'wakes on "Hey E2"', ("idle", "sleeping")
+    wake = status().get("hey_e2") or {}
+    if not wake.get("on"):
+        return result(name, False, "switched off", warn=True)
+    if wake.get("problem"):
+        return result(name, False, wake["problem"])
+    pcm = adult_says("Hey E2!")
+    pcm = as_a_person(pcm[44:] if pcm[:4] == b"RIFF" else pcm)
+    end = time.time() + 45
+    while status()["state"] not in quiet and time.time() < end:
+        time.sleep(0.5)
+    time.sleep(2)
+    for attempt in (1, 2, 3):
+        play(pcm)
+        end = time.time() + 3
+        while time.time() < end:
+            if status()["state"] not in quiet:
+                result(name, True, "at try %d" % attempt)
+                return requests.post(E2 + "/stop", timeout=5)
+            time.sleep(0.2)
+    result(name, False, "not heard in 3 tries through his own speaker", warn=True)
+
+
 def movement():
     steps = requests.get(E2 + "/settings", timeout=5).json().get("steps")
     if not steps:
@@ -315,6 +354,7 @@ def main():
             result("movement checks", False, "skipped: not standing, or battery under 35 %", warn=True)
         cf.wait(others)
     step("live conversation", live_talk)
+    step("Hey E2", hey_e2)
     step("log", journal)
     step("end posture", lambda: result("still standing at the end", status()["motion"]["posture"] == "upright", "", critical=True))
 

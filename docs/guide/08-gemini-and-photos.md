@@ -22,7 +22,9 @@ flowchart TB
 |---|---|
 | Understand speech | `gemini-3.5-flash-lite` (audio in) |
 | Look at the camera and think | `gemini-3.5-flash-lite` |
-| Speak the answer | `gemini-3.8-flash-lite-tts`, voice "Leda" |
+| Speak the answer | `gemini-3.8-flash-lite-tts`, voice "Leda" (live voice uses `gemini-live-1`) |
+
+**Google limits how much each model may speak in a day.** The limit can be small (100 sentences for the speech model, seen on a paid account). When it is used up, E2 uses `gemini-3.1-flash-tts-preview`, which has its own limit and which Google switches off on 30 January 2027. Live voice is a different model, so conversations are not affected. See your limits at <https://aistudio.google.com/rate-limit>.
 
 A **model** is one version of the AI. Model names change. If a model stops working, do this:
 

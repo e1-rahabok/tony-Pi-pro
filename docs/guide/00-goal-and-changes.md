@@ -140,7 +140,7 @@ The last step cannot be proved. A robot that is off cannot say "I am off". So we
 
 - E2 does not walk across a room. The head, arm and leg moves have run on the real robot, on the floor, with a person near.
 - Live two-way voice (you can interrupt him) is not built. He waits for you to finish before he answers.
-- A second wake word of our own ("Hi E2") does not work. The voice module (the robot's listening part) only knows "Hello Hiwonder".
+- The voice module (the robot's listening part) only knows "Hello Hiwonder". "Hey E2" is heard by software on the robot instead, and it can miss or mishear. To cut in while he talks, "Hello Hiwonder" is still the way.
 - Wi-Fi for a new place (hotel, office) is built ([chapter 13](13-venue-wifi.md)). It has saved networks in an order and a Wi-Fi screen in the app. It has a watchdog (a program that checks for problems) on the robot. The seeking, the repair and the phone-hotspot join have not been tested on a real failure.
 
 Next: [1. The big picture](01-big-picture.md).

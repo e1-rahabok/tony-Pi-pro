@@ -7,7 +7,7 @@ import subprocess
 import sys
 import threading
 import time
-from . import config, gemini
+from . import config, gemini, wakephrase
 
 class Voice:
     def __init__(self):
@@ -20,6 +20,7 @@ class Voice:
         self.on_play = lambda playing: None   # told when the sound of a sentence starts and ends, so the body can move with it
         self.kws_lock = threading.Lock()      # the wake-word module is read by one thread at a time
         self.interrupted = False              # the last sentence was cut off with the wake word
+        self.phrase = wakephrase.HeyE2()      # "Hey E2", heard in software while he waits
 
     # --- wake word ---
     def _open_kws(self):
@@ -57,15 +58,19 @@ class Voice:
                 return
 
     def wait_for_wake(self, timeout=1.0):
-        """True if the wake word was heard within timeout seconds."""
+        """True if "Hello Hiwonder" or "Hey E2" was heard within timeout seconds. The microphone is free again when it returns True."""
         end = time.time() + timeout
         while time.time() < end:
+            if self.phrase.heard(self.speaking):
+                self.phrase.close()
+                return True
             try:
                 if self._kws is None:
                     self._open_kws()
                 with self.kws_lock:
                     heard = self._kws.wakeup()
                 if heard:
+                    self.phrase.close()
                     return True
             except Exception as e:
                 print("[voice] wake device problem, reopening: %s" % e, flush=True)
@@ -188,6 +193,7 @@ class Voice:
         import numpy as np
         import sounddevice as sd
         from collections import deque
+        self.phrase.close()                                    # one reader of the microphone at a time
         max_wait = max_wait or config.ASR_MAX_WAIT
         rate, block = config.ASR_RATE, int(config.ASR_RATE * 0.1)
         pre = deque(maxlen=int(config.ASR_PREROLL_SECONDS / 0.1))

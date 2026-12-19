@@ -22,7 +22,6 @@ Priority is low, medium or high.
 | R1 | **Measure the awake battery weights.** | Low | Needs one test with the robot, about 25 minutes (see below). Until then the estimate stays as it is. Movement while he talks may make it run a little high. |
 | R6 | **A sharper camera.** | Medium | Turn the lens to focus if it can turn, or replace the camera. |
 | R7 | **Turn his head further.** | Low | One line in the factory motion file on the robot (`robot-patches/tony-motion.py.txt`). |
-| R8 | **A wake word of our own** ("Hey E2"). | Low | The voice module only knows "Hello Hiwonder". |
 
 ### R1: how to measure the awake weights
 

@@ -11,6 +11,9 @@ from . import config
 class GeminiError(Exception):
     pass
 
+class SpeechLimit(GeminiError):
+    """The speech model has made all the sentences it may for now."""
+
 class Stats:
     """Counters the dashboard shows."""
     def __init__(self):
@@ -86,21 +89,39 @@ def _shape(pcm):
         a = np.interp(np.arange(0, len(a) - 1, config.TTS_PITCH), np.arange(len(a)), a)
     return np.clip(a * config.TTS_GAIN, -32768, 32767).astype("int16").tobytes()
 
+_full_until = 0.0        # the speech model said "no more today": use the other one until then, then ask again
+
+
 def synthesize(text):
-    """Yields 16-bit mono PCM at 24 kHz, piece by piece as Gemini makes it, so E2 can start talking before the end."""
-    body = {"contents": [{"role": "user", "parts": [{"text": text, "speech_metadata": {"style": config.TTS_STYLE}}]}],
-            "generationConfig": {"responseModalities": ["AUDIO"],
-                                 "speechConfig": {"voiceConfig": {"voice": config.TTS_VOICE}},
-                                 "responseFormat": {"audio": {"mimeType": "AUDIO_L16", "sampleRate": config.TTS_RATE}}}}
+    """Yields 16-bit mono PCM at 24 kHz, piece by piece as Gemini makes it, so E2 can start talking before the end.
+    Google allows each speech model only so many sentences a day; when the first one is full, the second one speaks."""
+    global _full_until
+    if time.monotonic() >= _full_until:
+        try:
+            yield from _speech(config.TTS_MODEL, {"text": text, "speech_metadata": {"style": config.TTS_STYLE}}, {"voice": config.TTS_VOICE})
+            return
+        except SpeechLimit:
+            _full_until = time.monotonic() + config.TTS_RETRY_SECONDS
+            print("[TTS] the daily limit of %s is used up: using %s" % (config.TTS_MODEL, config.TTS_FALLBACK_MODEL), flush=True)
+    # The older model takes the style as part of the words, not as a setting of its own.
+    yield from _speech(config.TTS_FALLBACK_MODEL, {"text": "Say this as %s: %s" % (config.TTS_STYLE, text)},
+                       {"prebuiltVoiceConfig": {"voiceName": config.TTS_VOICE}})
+
+
+def _speech(model, part, voice):
+    body = {"contents": [{"role": "user", "parts": [part]}],
+            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": voice}}}
+    if model == config.TTS_MODEL:
+        body["generationConfig"]["responseFormat"] = {"audio": {"mimeType": "AUDIO_L16", "sampleRate": config.TTS_RATE}}
     STATS.calls += 1
     got, spare = False, b""
     try:
-        with requests.post(config.GEMINI_STREAM_URL.format(model=config.TTS_MODEL), json=body, stream=True, timeout=60,
+        with requests.post(config.GEMINI_STREAM_URL.format(model=model), json=body, stream=True, timeout=60,
                            headers={"x-goog-api-key": _key(), "Content-Type": "application/json"}) as r:
             if r.status_code != 200:
                 STATS.quota_blocked = r.status_code == 429
                 _fail("HTTP %d" % r.status_code)
-                raise GeminiError("HTTP %d" % r.status_code)
+                raise (SpeechLimit if r.status_code == 429 else GeminiError)("HTTP %d" % r.status_code)
             STATS.quota_blocked = False
             for line in r.iter_lines(chunk_size=4096):
                 if not line.startswith(b"data:"):

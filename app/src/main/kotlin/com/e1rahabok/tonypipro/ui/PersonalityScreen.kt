@@ -86,6 +86,9 @@ fun PersonalityScreen(session: RobotSession, onBack: () -> Unit) {
                     SwitchRow("Little steps", "One step forward and back now and then. Turn off when he stands on a table.", s.steps, !busy) {
                         change(if (it) "Little steps are on." else "He keeps his feet still.", TonySettingsJson.changes(steps = it))
                     }
+                    SwitchRow("\"Hey E2\"", "Wakes him too, not only \"Hello Hiwonder\". Turn off if other talk wakes him.", s.hey_e2, !busy) {
+                        change(if (it) "He listens for Hey E2." else "Only Hello Hiwonder wakes him.", TonySettingsJson.changes(heyE2 = it))
+                    }
                     SwitchRow("Live voice", "Answers in about a second. Say \"Hello Hiwonder\" to cut in.", s.live, !busy) {
                         change(if (it) "Live voice is on." else "Live voice is off.", TonySettingsJson.changes(live = it))
                     }

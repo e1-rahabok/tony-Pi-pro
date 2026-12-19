@@ -81,6 +81,7 @@ class Tony:
             "version": VERSION, "state": "sleeping" if (self.asleep and self.state == "idle") else self.state, "time": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
             "uptime_s": int(time.monotonic() - self.started), "muted": self.voice.muted, "speaking": self.voice.speaking,
             "who": self.brain.who, "last_heard": self.last_heard, "last_said": self.last_said,
+            "hey_e2": {"on": config.HEY_E2_ENABLED, "problem": self.voice.phrase.problem},
             "last_wake_s_ago": int(time.monotonic() - self.last_wake) if self.last_wake else None,
             "battery": self.battery_info(),
             "gemini": {"calls": g.calls, "errors": g.errors, "last_error": g.last_error,
@@ -679,6 +680,7 @@ class Tony:
         self.last_wake = time.monotonic()
         self.event("wake", "wake word heard")
         self.voice.shut_up()
+        self.voice.phrase.close()             # the conversation needs the microphone
         self.voice.chime()
         if config.LIVE_ENABLED:
             threading.Thread(target=self.identify, daemon=True).start()

@@ -9,6 +9,9 @@ STATUS_PORT = int(os.environ.get("TONY_STATUS_PORT", "9040"))
 # Gemini
 TEXT_MODEL = os.environ.get("TONY_TEXT_MODEL", "gemini-3.5-flash-lite")   # language, vision and speech recognition
 TTS_MODEL = os.environ.get("TONY_TTS_MODEL", "gemini-3.8-flash-lite-tts")
+# Speaks when the model above has used up its daily limit. Google switches this one off on 30 January 2027.
+TTS_FALLBACK_MODEL = os.environ.get("TONY_TTS_FALLBACK_MODEL", "gemini-3.1-flash-tts-preview")
+TTS_RETRY_SECONDS = 3600     # how long before the first model is asked again
 TTS_VOICE = os.environ.get("TONY_TTS_VOICE", "Leda")                       # Google's "youthful" voice. Google refuses to design a child's voice.
 TTS_STYLE = os.environ.get("TONY_TTS_STYLE", "a very happy three-year-old talking to a grown-up: excited, sing-song, a bit breathy, not too fast")
 TTS_PITCH = float(os.environ.get("TONY_TTS_PITCH", "1.1"))                 # above 1 is higher and a little faster; 1 leaves the voice alone
@@ -70,6 +73,10 @@ TILT_PAUSE_SECONDS = 30.0            # how long he stays still after that (being
 MAY_REMEMBER = [n.strip() for n in os.environ.get("TONY_MAY_REMEMBER", "Iwan Rahabok").split(",") if n.strip()]
 FACE_MATCH = 0.363                   # SFace cosine similarity, the OpenCV default
 MODELS_DIR = os.path.join(DATA_DIR, "models")
+# "Hey E2", a second wake word heard by a small speech model on the robot (wakephrase.py; installed by tools/setup_hey_e2.sh)
+HEY_E2_ENABLED = os.environ.get("TONY_HEY_E2", "1") != "0"
+PYLIB_DIR = os.path.join(DATA_DIR, "pylib")
+HEY_E2_MODEL = os.path.join(MODELS_DIR, "vosk-model-small-en-us-0.15")
 
 # Photos (phase 4): token file made by tools/google_signin.py, kept off the repo
 PHOTOS_TOKEN = os.environ.get("TONY_PHOTOS_TOKEN", os.path.join(DATA_DIR, "google_token.json"))

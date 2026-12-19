@@ -3,7 +3,8 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["TONY_DATA"] = tempfile.mkdtemp()
 os.environ["TONY_LIVE"] = "0"          # the turn-by-turn way, unless a test builds a live conversation itself
-from tony import live, settings, battery, brain, choreography, config, gemini, history as hist, memory, motion, photos, wifi, main as tmain
+os.environ["TONY_HEY_E2"] = "0"          # no real microphone in tests
+from tony import live, settings, battery, brain, choreography, config, gemini, history as hist, memory, motion, photos, voice as voice_mod, wakephrase, wifi, main as tmain
 
 _orig_tony_init = tmain.Tony.__init__
 def _fresh_init(self, *a, **k):
@@ -284,7 +285,7 @@ class PhotoTests(unittest.TestCase):
         self.assertFalse(up); self.assertTrue(os.path.exists(path))
 
 class FakeVoice:
-    def __init__(self): self.muted = False; self.speaking = False; self.said = []
+    def __init__(self): self.muted = False; self.speaking = False; self.said = []; self.phrase = mock.Mock(problem="")
     def speak(self, t): self.said.append(t); return True
     def shut_up(self): self.said.append("<shut up>")
 
@@ -496,6 +497,58 @@ class LittleStepTests(unittest.TestCase):
         self.assertEqual({s: rows[-1][s + 1] for s in choreography.STAND_ARMS}, choreography.STAND_ARMS)
         for row in rows:
             self.assertLessEqual(row[8], 800); self.assertGreaterEqual(row[16], 200)      # 7 and 15 only move outwards
+
+
+class SpeechLimitTests(unittest.TestCase):
+    def setUp(self):
+        gemini._full_until = 0.0; self.asked = []
+        def speech(model, part, voice):
+            self.asked.append(model)
+            if model == config.TTS_MODEL: raise gemini.SpeechLimit("HTTP 429")
+            yield b"ok"
+        self.p = mock.patch.object(gemini, "_speech", speech); self.p.start()
+    def tearDown(self): self.p.stop(); gemini._full_until = 0.0
+    def test_the_second_model_speaks_when_the_first_is_full_and_stays_on(self):
+        for _ in range(2): self.assertEqual(list(gemini.synthesize("Hi")), [b"ok"])
+        self.assertEqual(self.asked, [config.TTS_MODEL, config.TTS_FALLBACK_MODEL, config.TTS_FALLBACK_MODEL])
+
+
+class HeyE2Tests(unittest.TestCase):
+    """"Hey E2", heard in software: only the phrase counts, never his own voice, and the microphone is let go."""
+    def setUp(self):
+        self.on = mock.patch.object(config, "HEY_E2_ENABLED", True); self.on.start()
+        self.ear = wakephrase.HeyE2(); self.opened = 0
+        self.stream = mock.Mock()
+        def open_():
+            self.opened += 1; self.ear._stream = self.stream; self.ear._rec = mock.Mock()
+            self.ear._feed = lambda block: wakephrase.spotted(block)
+        self.ear._open = open_
+    def tearDown(self): self.on.stop()
+    def say(self, *texts, speaking=False):
+        self.ear.heard()                                   # opens
+        self.ear._audio.extend(texts)
+        return self.ear.heard(speaking)
+    def test_only_the_phrase_counts(self):
+        for text in ("hey e two", "[unk] hey e to", "hey e too"): self.assertTrue(wakephrase.spotted(text), text)
+        for text in ("hey you too", "hey you", "hey it's me", "[unk]", ""): self.assertFalse(wakephrase.spotted(text), text)
+        self.assertTrue(self.say("hey you", "hey e two")); self.assertFalse(self.ear.heard())
+    def test_his_own_voice_never_wakes_him(self):
+        self.assertFalse(self.say("hey e two", speaking=True))
+        self.assertFalse(self.say("hey e two"))             # still the tail of it
+    def test_switched_off_it_lets_go_of_the_microphone(self):
+        self.ear.heard()
+        with mock.patch.object(config, "HEY_E2_ENABLED", False): self.assertFalse(self.ear.heard())
+        self.stream.close.assert_called_once()
+    def test_a_broken_model_is_reported_and_not_tried_again_at_once(self):
+        def broken(): self.opened += 1; raise OSError("no model")
+        self.ear._open = broken
+        self.assertFalse(self.ear.heard()); self.assertFalse(self.ear.heard())
+        self.assertEqual((self.opened, self.ear.problem), (1, "no model"))
+    def test_it_wakes_him_and_frees_the_microphone(self):
+        v = voice_mod.Voice(); v.phrase = mock.Mock(); v.phrase.heard.return_value = True
+        self.assertTrue(v.wait_for_wake(1.0)); v.phrase.close.assert_called_once()
+    def test_it_can_be_switched_off_from_the_app(self):
+        self.assertEqual(settings.check({"hey_e2": False}), {"hey_e2": False})
 
 
 class BreakDanceTests(unittest.TestCase):

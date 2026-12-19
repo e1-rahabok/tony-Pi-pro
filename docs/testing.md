@@ -48,11 +48,14 @@ flowchart LR
 | Movement | He moves while talking, looks left and up, and waves when asked |
 | Head directions | The camera picture slides the right way when he looks up and left |
 | Live conversation | His own speaker plays a grown-up asking him to wave, turned down to a person's loudness. His real microphone hears it, he answers out loud within 3 seconds and waves. |
+| "Hey E2" | His own speaker says it, turned down to a person's loudness, and he wakes. A warning if he does not: speech through a speaker is not a person. |
 | Log | No errors, no lean while moving, and the voice starts soon after the reply is written |
+
+Each run uses about a dozen of the day's speech requests. The test's own questions are recorded once and kept on the robot.
 
 E2 moves a little during these checks. Put him where he has space. The checks never send a dance, a get-up, a shutdown or a restart of the robot. The typed messages appear in the app's chat history.
 
-**Not covered:** a person speaking in a real room, the wake word (also to cut in), what the app's screens look like, getting up, and shutting down. Those are in part 3.
+**Not covered:** a person speaking in a real room, "Hello Hiwonder" (also to cut in), what the app's screens look like, getting up, and shutting down. Those are in part 3.
 
 **First time on a computer.** The robot's address changes, so SSH knows its identity key under the fixed name `e2-robot`. Connect once and accept the key:
 
@@ -64,7 +67,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 189 tests
+### E2's program (Python): 195 tests
 
 ```
 python robot/tests/test_tony.py
@@ -89,6 +92,7 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | History, History wiring | 21 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
 | Live conversation | 7 | His voice and character are sent, a turn is played and written down, asked movements are done, stop ends at once, the wake word cuts him off, and with no connection the turn-by-turn way is used |
 | Settings and memory | 4 | Bad settings are refused, presenting mode goes on and off, one sentence is kept from a chat |
+| "Hey E2" | 6 | Only the phrase counts, never his own voice, the microphone is let go, a broken model is reported, a switch turns it off |
 | Little step | 8 | Run once, only upright and allowed, Stop ends it, not while presenting, not on a tiny battery, built from the robot's step files |
 | Talking movement, Voice commands, Speech | 9 | Every pose is small and ends standing, movement stops with the speech, spoken requests to look or wave are told apart from talk, the sound arrives in pieces |
 | Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |

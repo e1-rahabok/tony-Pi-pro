@@ -58,7 +58,7 @@ stateDiagram-v2
 2. **Gets up.** E2 reads the tilt sensor. If the robot lies on its front or back, it runs the factory get-up action for that side. It tries at most 3 times in 10 minutes, and only when the robot lies still. It never tries while you carry the robot.
 3. **Looks around.** It turns its head left, right and up and takes a picture each time, then waves.
 4. **Greets.** It says one short hello about what it saw, its feelings or a question, different from its last few hellos, and moves as it speaks. It greets you by name if it knows your face. A break dance can be added with `TONY_DANCE=1` (`robot/tony/choreography.py`).
-5. **Waits and listens.** The voice module hears the wake word "Hello Hiwonder". E2 then holds a live conversation (see "Conversation" below). It ends after 30 quiet seconds.
+5. **Waits and listens.** It wakes on "Hello Hiwonder" (the voice module) or "Hey E2" (software on the robot). E2 then holds a live conversation (see "Conversation" below). It ends after 30 quiet seconds.
 6. **Sleeps.** After 3 quiet minutes the camera goes off and the fidgets stop. The robot keeps standing. The wake word, a typed message or the app's Wake button wakes it.
 7. **Shuts down in steps.** See "Battery" below.
 
@@ -81,7 +81,7 @@ stateDiagram-v2
 - **His eyes** are always on: each spoken or typed message goes to Gemini with the current camera picture, so no special words are needed to make him look.
 - **Spoken commands** he acts on himself: stop, be quiet, you can talk, take a photo (or screenshot), look left, right, up or down, wave, remember, I am charged.
 - The word "stop" ends a conversation at once. "Be quiet" mutes him. Mute silences the voice until you unmute.
-- Only the factory module's own wake word is possible. The module cannot learn a second one without different firmware.
+- There are two wake words. The voice module knows only "Hello Hiwonder" and cannot learn another. "Hey E2" is heard by a small speech model (vosk) on the Pi (`robot/tony/wakephrase.py`). It uses about 3% of one processor core. The microphone is open for it only while E2 waits, and nothing is recorded or sent. It ignores his own voice, so **to cut in while he talks, use "Hello Hiwonder"**. It can miss a quiet "Hey E2", and talk that sounds like it can wake him: the app has a switch to turn it off.
 
 ### Moving
 

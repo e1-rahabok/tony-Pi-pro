@@ -66,7 +66,6 @@ The app is optional. It is a dashboard. It is made for one phone, the Honor Magi
 
 ## Not done yet
 
-- **"Hi E2" as a wake word.** The voice module knows only "Hello Hiwonder". A software wake word on the Pi is possible but not built.
 - **A better microphone.** The module is weak in a noisy room. A small USB microphone near the mouth is the likely fix.
 - **Router change.** Switch off 802.11v and band steering for the robot, or give it its own 2.4 GHz network name. Only the router's owner can do this.
 - **Wi-Fi seeking and repair.** The watchdog runs on the robot. Its seeking, its repair and the join to a phone hotspot have not been tested on a real failure.
