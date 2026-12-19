@@ -71,7 +71,7 @@ stateDiagram-v2
 - **If live voice cannot connect**, or `TONY_LIVE=0`, he works turn by turn: record until a pause, send, answer. Typed messages always work this way.
 - **Memory of chats.** After a conversation, one short sentence about it is saved on the robot, and the last five go into the next one. Nobody but Iwan is named in it.
 - **Presenting mode** ("presenting mode" or "show time"; "playtime" ends it): one short sentence, no jokes unless asked, only his head moves, no fidgets, and the conversation closes after 10 quiet seconds.
-- **Settings** (`robot/tony/settings.py`): character text, voice, pitch, live voice and presenting mode can be changed with `POST /settings` without a new install.
+- **Settings** (`robot/tony/settings.py`): character text, voice, pitch, live voice and presenting mode can be changed with `POST /settings` without a new install. The app's **Character** screen does this, and the chat shows E2's errors as small lines.
 
 ### Speaking
 

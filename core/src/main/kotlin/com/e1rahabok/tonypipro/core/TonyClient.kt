@@ -79,6 +79,12 @@ class TonyClient(
     /** The text of a GET. The app keeps this text as a saved copy, so a chart still shows when the robot is not answering. */
     fun getRaw(path: String): String = request("GET", path, null, readTimeoutMs = 8000)
 
+    /** What can be changed without a new install. */
+    fun settings(): TonySettings = TonySettingsJson.parse(request("GET", "/settings", null))
+
+    /** Sends changes made with [TonySettingsJson.changes]. A refusal comes back as ok=false with the reason. */
+    fun saveSettings(changes: String): TonySettings = TonySettingsJson.parse(request("POST", "/settings", changes, acceptRefusal = true))
+
     /** The robot's Wi-Fi state. */
     fun wifi(): WifiInfo = TonyWifiJson.parseInfo(request("GET", "/wifi", null))
 
@@ -106,7 +112,7 @@ class TonyClient(
         return "{" + parts.joinToString(",") + "}"
     }
 
-    private fun request(method: String, path: String, body: String?, readTimeoutMs: Int = 3000): String {
+    private fun request(method: String, path: String, body: String?, readTimeoutMs: Int = 3000, acceptRefusal: Boolean = false): String {
         val connection = try {
             open(java.net.URI.create("http://$host:$port$path").toURL())
         } catch (e: IOException) {
@@ -123,6 +129,7 @@ class TonyClient(
                 connection.outputStream.use { it.write(body.toByteArray()) }
             }
             val code = connection.responseCode
+            if (code == 400 && acceptRefusal) return connection.errorStream.bufferedReader().use { it.readText() }
             if (code != 200) throw RobotIoException("Tony answered HTTP $code")
             return connection.inputStream.bufferedReader().use { it.readText() }
         } catch (e: RobotIoException) {

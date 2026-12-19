@@ -92,6 +92,17 @@ Then do the real test:
 
 It should get up, look around and say hello, with no phone.
 
+## Change who he is, from the app
+
+Tap **Character** at the top of the app. You can change:
+
+- **Presenting mode:** quiet and short, for a talk or a customer.
+- **Live voice:** answers in about a second.
+- **Voice** and **pitch** (higher sounds smaller).
+- **Who he is:** the text that tells Gemini how E2 talks and behaves. **Use built-in** puts the original text back.
+
+The robot keeps the changes. They work from the next sentence, with no new install.
+
 ## What E2 does, and the settings that change it
 
 You change what E2 does with **environment variables** in the service. A variable is a named setting. To set one:

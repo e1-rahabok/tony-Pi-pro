@@ -68,16 +68,18 @@ private enum class PowerAction { SHUTDOWN, REBOOT, GET_UP }
 @Composable
 fun MainScreen(session: RobotSession, robot: RobotInfo, posture: FoldPosture) {
     var showWifi by rememberSaveable { mutableStateOf(false) }
+    var showPersonality by rememberSaveable { mutableStateOf(false) }
     var showHealth by rememberSaveable { mutableStateOf(false) }
     when {
         showWifi -> WifiScreen(session, onBack = { showWifi = false })
+        showPersonality -> PersonalityScreen(session, onBack = { showPersonality = false })
         showHealth -> HealthScreen(session, onBack = { showHealth = false }, onWifi = { showHealth = false; showWifi = true })
-        else -> Dashboard(session, robot, posture, onWifi = { showWifi = true }, onHealth = { showHealth = true })
+        else -> Dashboard(session, robot, posture, onWifi = { showWifi = true }, onPersonality = { showPersonality = true }, onHealth = { showHealth = true })
     }
 }
 
 @Composable
-private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPosture, onWifi: () -> Unit, onHealth: () -> Unit) {
+private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPosture, onWifi: () -> Unit, onPersonality: () -> Unit, onHealth: () -> Unit) {
     val battery by session.battery.collectAsStateWithLifecycle()
     val batteryAvailable by session.batteryAvailable.collectAsStateWithLifecycle()
     val tony by session.tony.collectAsStateWithLifecycle()
@@ -92,7 +94,7 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
     LaunchedEffect(shownBattery?.level) { if (shownBattery?.level == BatteryLevel.CRITICAL) criticalPrompt = true }
 
     val header = @Composable {
-        Header(robot, onWifi = onWifi, onPower = { pendingPower = it.name }, onDisconnect = { session.disconnect() })
+        Header(robot, onWifi = onWifi, onPersonality = onPersonality, onPower = { pendingPower = it.name }, onDisconnect = { session.disconnect() })
     }
     val camera = @Composable { mod: Modifier -> CameraPane(session, asleep = tony?.asleep == true, mod) }
     val health = @Composable { mod: Modifier ->
@@ -238,7 +240,7 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
 
 /** One slim row: the gradient wordmark, the robot's name, a live pill, and the power menu. */
 @Composable
-private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPower: (PowerAction) -> Unit, onDisconnect: () -> Unit) {
+private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPersonality: () -> Unit, onPower: (PowerAction) -> Unit, onDisconnect: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         GradientText("E2", fontSize = 30.sp, spacing = (-1).sp)
@@ -249,6 +251,8 @@ private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPower: (PowerAction) 
         }
         Pill("Control open", Brand.Mint, pulse = true)
         Spacer(Modifier.width(8.dp))
+        SoftButton("Character", onClick = onPersonality, height = 32.dp)
+        Spacer(Modifier.width(6.dp))
         SoftButton("Wi-Fi", onClick = onWifi, height = 32.dp)
         Spacer(Modifier.width(8.dp))
         Box {
@@ -460,7 +464,7 @@ private fun HealthRow(label: String, value: String, color: Color? = null) {
 @Composable
 private fun ChatPane(t: TonyStatus, lines: List<TonyLine>, onMute: (Boolean) -> Unit, onAsk: (String) -> Unit, onWake: () -> Unit, onDance: suspend (String) -> String?, mod: Modifier) {
     var typed by rememberSaveable { mutableStateOf("") }
-    val chat = lines.filter { it.kind == "heard" || it.kind == "said" || it.kind == "listen" }
+    val chat = lines.filter { it.kind == "heard" || it.kind == "said" || it.kind == "listen" || it.kind == "error" }
     val listState = rememberLazyListState()
     LaunchedEffect(chat.size) { if (chat.isNotEmpty()) listState.scrollToItem(chat.lastIndex) }
     GlassCard(mod, accent = Brand.Cyan) {
@@ -528,7 +532,7 @@ private fun DanceButton(dances: TonyDances, onDance: suspend (String) -> String?
 /** What E2 heard (mint, left) and what it said (violet to cyan, right). */
 @Composable
 private fun Bubble(line: TonyLine) {
-    if (line.kind == "listen") {
+    if (line.kind == "listen" || line.kind == "error") {
         Text(line.text, fontSize = 12.sp, color = WarnAmber, modifier = Modifier.padding(horizontal = 4.dp))
         return
     }
