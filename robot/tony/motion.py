@@ -33,7 +33,7 @@ TALK_POSES = (
     (150, 90, {"15": 110, "16": -80}, 1),                   # the other hand up
     (20, 0, {}, 0),                                          # a little nod
 )
-WAVE_POSES = tuple((150, 0, {"7": -130, "8": e}, 0) for e in (90, 30, 90, 30, 90))
+WAVE_HEADS = ((150, 0),)          # he looks up at who he waves to
 ARM_IDS, SWAY_IDS = ("6", "7", "8", "14", "15", "16"), ("1", "5", "9", "13")
 SWAY = 14                       # the most the robot accepts for a leg
 STEP_HEADS = ((150, 150), (60, -150), (150, 0))   # (pitch, yaw) while he steps
@@ -70,7 +70,7 @@ class Motion:
         self.cancel = threading.Event()  # set by stop(): a dance in progress ends at once
         self.dancing = False
         self.singing = False
-        self.stepping = False
+        self.stepping = False              # one of the short action files is running
         self.last_step = -1e9
 
     def _rpc(self, method, *params):
@@ -280,20 +280,32 @@ class Motion:
         except Exception as e:
             self.last_error = "step: could not build it (%s)" % e
             return False
+        self.last_step = time.monotonic()
+        return self._run_once(name, seconds + config.STEP_SETTLE_SECONDS, STEP_HEADS, "little step")
+
+    def wave(self):
+        """The robot's own wave, run once: his hand goes right up in the air. True if he did it."""
+        if not config.ARMS_ENABLED or time.time() < self.disabled_until or self.posture() not in ("upright", "other"):
+            return False
+        return self._run_once("wave", config.WAVE_SECONDS, WAVE_HEADS, "wave")
+
+    def _run_once(self, action, seconds, heads, gesture):
+        """One of the robot's action files, never looped, with his head moving meanwhile. Nothing else moves him until it
+        ends; stop() ends it at once."""
         with self.lock:
             self.cancel.clear()
-            self.stepping, self.body_moved, self.last_step = True, True, time.monotonic()
+            self.stepping, self.body_moved = True, True
             try:
-                self._rpc("RunAction", name, 1)
-                end, heads = time.monotonic() + seconds + config.STEP_SETTLE_SECONDS, itertools.cycle(STEP_HEADS)
+                self._rpc("RunAction", action, 1)
+                end, turns = time.monotonic() + seconds, itertools.cycle(heads)
                 while time.monotonic() < end:
-                    pitch, yaw = next(heads)
+                    pitch, yaw = next(turns)
                     self._rpc("TonyPose", {"head": {"pitch": pitch, "yaw": yaw}, "ms": 600})
                     if self.cancel.wait(min(0.8, max(0.0, end - time.monotonic()))):
                         return False
             finally:
                 self.stepping = False
-        self.last_gesture = "little step"
+        self.last_gesture = gesture
         ok = self.tilt_ok()
         self.neutral(600)
         if not ok:
@@ -311,10 +323,6 @@ class Motion:
             if self.sequence(poses[:2], stop) and not stop.is_set():    # he starts talking, then steps if there is more to say
                 self.step()
         return self.sequence(poses, stop, loop=True)
-
-    def wave(self):
-        self.last_gesture = "wave"
-        return self.sequence(WAVE_POSES, ms=300, hold=0.05)
 
     def fidget(self):
         names = [n for n, g in GESTURES.items() if config.ARMS_ENABLED or "arms" not in g]

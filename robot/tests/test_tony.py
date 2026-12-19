@@ -1,10 +1,11 @@
-import io, os, sys, tempfile, unittest, time, json, threading
+import datetime, io, os, sys, tempfile, unittest, time, json, threading
 from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["TONY_DATA"] = tempfile.mkdtemp()
 os.environ["TONY_LIVE"] = "0"          # the turn-by-turn way, unless a test builds a live conversation itself
+os.environ["TONY_LOCATION"] = "0"        # nor the internet
 os.environ["TONY_HEY_E2"] = "0"          # no real microphone in tests
-from tony import live, settings, battery, brain, choreography, config, gemini, history as hist, memory, motion, photos, voice as voice_mod, wakephrase, wifi, main as tmain
+from tony import live, settings, battery, brain, choreography, config, gemini, history as hist, memory, motion, photos, voice as voice_mod, wakephrase, where, wifi, main as tmain
 
 _orig_tony_init = tmain.Tony.__init__
 def _fresh_init(self, *a, **k):
@@ -43,7 +44,7 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(c("tell me about the moon")[0], "chat")
     def test_trim(self):
         self.assertEqual(brain.trim_words("**Hi** there."), "Hi there.")
-        long = ("Word " * 80).strip(); self.assertLessEqual(len(brain.trim_words(long).split()), 46)
+        long = ("Word " * 200).strip(); self.assertLessEqual(len(brain.trim_words(long).split()), config.MAX_REPLY_WORDS + 1)
     def test_prompt_has_facts(self):
         self.b.who = "Iwan Rahabok"; self.m.add_fact("Iwan Rahabok", "presents at 3pm")
         p = self.b.system_prompt(); self.assertIn("Iwan Rahabok", p); self.assertIn("presents at 3pm", p)
@@ -113,7 +114,7 @@ class TalkingMotionTests(unittest.TestCase):
         self.mo.posture = lambda v=None: "upright"
     def poses(self): return [c[1][0] for c in self.calls if c[0] == "TonyPose"]
     def test_every_pose_is_small_and_ends_standing(self):
-        for pose in motion.TALK_POSES + motion.WAVE_POSES:
+        for pose in motion.TALK_POSES:
             spec = motion.frame(pose, 500)
             self.assertEqual(set(spec["arms"]), set(motion.ARM_IDS))
             self.assertTrue(all(abs(d) <= 140 for d in spec["arms"].values()), pose)
@@ -497,6 +498,48 @@ class LittleStepTests(unittest.TestCase):
         self.assertEqual({s: rows[-1][s + 1] for s in choreography.STAND_ARMS}, choreography.STAND_ARMS)
         for row in rows:
             self.assertLessEqual(row[8], 800); self.assertGreaterEqual(row[16], 200)      # 7 and 15 only move outwards
+
+
+class WaveTests(unittest.TestCase):
+    """The robot's own wave: the hand goes right up. Once, only when standing, and nothing else moves him meanwhile."""
+    def setUp(self):
+        self.mo = motion.Motion("http://x/"); self.calls = []
+        self.mo._rpc = lambda method, *p: self.calls.append((method, p)) or (True, [], method)
+        self.mo.posture = lambda v=None: "upright"
+        self.p = mock.patch.object(config, "WAVE_SECONDS", 0.05); self.p.start()
+    def tearDown(self): self.p.stop()
+    def test_it_runs_the_wave_once_looks_up_and_stands(self):
+        self.assertTrue(self.mo.wave())
+        self.assertEqual([c[1] for c in self.calls if c[0] == "RunAction"], [("wave", 1)])
+        self.assertTrue(all(set(c[1][0]) == {"head", "ms"} for c in self.calls if c[0] == "TonyPose"))
+        self.assertEqual((self.calls[-1][0], self.mo.last_gesture), ("TonyNeutral", "wave"))
+    def test_no_wave_without_arms(self):
+        with mock.patch.object(config, "ARMS_ENABLED", False): self.assertFalse(self.mo.wave())
+        self.assertEqual(self.calls, [])
+
+
+class KnowingTests(unittest.TestCase):
+    """What he is told: the exact time, where he is, and that he may search Google."""
+    def test_he_is_told_the_time_and_the_place(self):
+        b = brain.Brain(None, "x"); b.where = mock.Mock(); b.where.sentence.return_value = "You are in Moonland."
+        text = b.system_prompt(datetime.datetime(2026, 12, 19, 21, 38))
+        for part in ("Saturday 19 December 2026", "9:38 pm", "You are in Moonland."): self.assertIn(part, text)
+    def test_place_from_the_internet_address(self):
+        w = where.Where()
+        with mock.patch.object(where.requests, "get") as get:
+            get.return_value.json.return_value = {"success": True, "city": "Moon City", "country": "Moonland", "latitude": 1.234, "longitude": 5.678}
+            w.look()
+        self.assertEqual(w.place, "Moon City, Moonland (about latitude 1.23, longitude 5.68)")
+    def test_a_failed_lookup_says_nothing(self):
+        w = where.Where()
+        with mock.patch.object(where.requests, "get", side_effect=where.requests.RequestException("offline")):
+            w.look()
+        self.assertEqual((w.place, w.sentence()), ("", ""))
+    def test_both_chat_ways_may_search_google(self):
+        self.assertIn({"googleSearch": {}}, live.setup_message("x")["setup"]["tools"])
+        with mock.patch.object(gemini, "generate", return_value={"candidates": []}) as generate:
+            gemini.chat("x", [("user", "hi")], search=True); self.assertIn("tools", generate.call_args[0][1])
+            gemini.chat("x", [("user", "hi")]); self.assertNotIn("tools", generate.call_args[0][1])
 
 
 class SpeechLimitTests(unittest.TestCase):

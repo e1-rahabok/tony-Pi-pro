@@ -56,7 +56,7 @@ def _text_of(data):
     parts = (data.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
     return " ".join(p.get("text", "") for p in parts if p.get("text") and not p.get("thought")).strip()
 
-def chat(system_prompt, turns, image_jpeg=None, max_tokens=200):
+def chat(system_prompt, turns, image_jpeg=None, max_tokens=200, search=False):
     """turns: list of (role, text) with role 'user' or 'model'. Returns the reply text."""
     contents = []
     for i, (role, text) in enumerate(turns):
@@ -69,6 +69,8 @@ def chat(system_prompt, turns, image_jpeg=None, max_tokens=200):
         contents.append({"role": role, "parts": parts})
     body = {"systemInstruction": {"parts": [{"text": system_prompt}]}, "contents": contents,
             "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.9}}
+    if search and config.SEARCH_ENABLED:
+        body["tools"] = [{"google_search": {}}]                 # he may look things up first
     return _text_of(generate(config.TEXT_MODEL, body))
 
 def transcribe(wav_bytes):

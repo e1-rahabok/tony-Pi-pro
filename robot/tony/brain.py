@@ -58,15 +58,21 @@ class Brain:
         self.history = []                     # (role, text), newest last
         self.who = None                       # name of the person Tony currently believes is in front of him
         self.presenting = False               # on stage: quiet and short
+        self.where = None                     # where.Where(), when he should know where he is
 
     def system_prompt(self, now=None):
-        parts = [self.character.strip(), "It is the %s." % time_of_day(now)]
+        now = now or datetime.datetime.now()
+        parts = [self.character.strip(), "It is %s, %s %d %s %d, %d:%02d %s where you are." % (
+            time_of_day(now), now.strftime("%A"), now.day, now.strftime("%B"), now.year, now.hour % 12 or 12, now.minute, "am" if now.hour < 12 else "pm")]
+        place = self.where.sentence() if self.where else ""
+        if place:
+            parts.append(place)
         chats = self.memory.recent_chats() if self.memory is not None else []
         if chats:
             parts.append("Things you talked about before (mention only if it fits): " + " ".join(s for _, s in chats))
         if self.presenting:
             parts.append("Presenting mode: you are on stage beside E1 with customers watching. Speak only to answer. One short sentence, "
-                         "no jokes and no questions unless asked. Still sound like a little child.")
+                         "or a few when asked to explain something. No jokes and no questions unless asked. Still sound like a little child.")
         if self.who:
             parts.append("The person talking to you is %s." % self.who)
         facts = self.memory.facts(self.who) if self.who else []
@@ -122,7 +128,7 @@ class Brain:
     def reply(self, text, image_jpeg=None, now=None):
         self.history.append(("user", text))
         self.history = self.history[-8:]
-        out = gemini.chat(self.system_prompt(now), self.history, image_jpeg=image_jpeg)
+        out = gemini.chat(self.system_prompt(now), self.history, image_jpeg=image_jpeg, max_tokens=800, search=True)
         out = trim_words(out)
         if out:
             self.history.append(("model", out))

@@ -16,6 +16,7 @@ from .memory import Memory, Faces
 from .motion import Motion
 from .photos import Photos
 from .voice import Voice
+from .where import Where
 
 VERSION = "0.1.0"
 
@@ -34,6 +35,7 @@ class Tony:
         self.photos = Photos()
         self.wifi = wifi.Wifi()
         self.brain = Brain(self.memory)
+        self.brain.where = Where()
         self.default_character = self.brain.character
         self.apply_settings(settings.apply())
         self.faces = None
@@ -779,6 +781,7 @@ class Tony:
 
     def run(self):
         self.camera.start()
+        self.brain.where.sentence()          # start finding out where he is
         try:
             self.faces = Faces(self.memory)
         except Exception as e:

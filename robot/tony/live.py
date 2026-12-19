@@ -41,7 +41,7 @@ def setup_message(system_prompt):
         "generationConfig": {"responseModalities": ["AUDIO"],
                              "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": config.TTS_VOICE}}}},
         "systemInstruction": {"parts": [{"text": system_prompt + "\nSound like " + config.TTS_STYLE + "."}]},
-        "tools": TOOLS,
+        "tools": TOOLS + ([{"googleSearch": {}}] if config.SEARCH_ENABLED else []),   # Google is his brain
         "inputAudioTranscription": {}, "outputAudioTranscription": {},
         "contextWindowCompression": {"slidingWindow": {}},          # without it a session with pictures ends after 2 minutes
         "realtimeInputConfig": {"automaticActivityDetection": {"silenceDurationMs": config.LIVE_SILENCE_MS}},

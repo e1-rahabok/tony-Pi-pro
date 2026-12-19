@@ -66,7 +66,7 @@ stateDiagram-v2
 
 ### Conversation
 
-- **Live voice** (`robot/tony/live.py`, the Gemini Live API). What the microphone hears goes to Gemini as it happens, with a camera picture every 2 seconds. The answer plays as it arrives, about a second after you stop. Gemini can ask E2 to look, wave, take a photo, remember a fact, change presenting mode or end the chat.
+- **Live voice** (`robot/tony/live.py`, the Gemini Live API). What the microphone hears goes to Gemini as it happens, with a camera picture every 2 seconds. The answer plays as it arrives, about a second after you stop. Gemini can search Google, and can ask E2 to look, wave, step, take a photo, remember a fact, change presenting mode or end the chat.
 - **Cutting in.** E2's microphone hears his own speaker far louder than a person, so while he talks Gemini is sent silence. Say "Hello Hiwonder" to stop him and speak.
 - **If live voice cannot connect**, or `TONY_LIVE=0`, he works turn by turn: record until a pause, send, answer. Typed messages always work this way.
 - **Memory of chats.** After a conversation, one short sentence about it is saved on the robot, and the last five go into the next one. Nobody but Iwan is named in it.
@@ -76,8 +76,10 @@ stateDiagram-v2
 ### Speaking
 
 - He speaks at wake-up, after the wake word, and when asked. He does not interrupt.
-- His character is a real three-year-old: tiny sentences, small words, simple jokes, and play-acting when asked. He knows grown-up things but says them as a child would. He never mocks people. The text is in [`robot/tony/character.txt`](../robot/tony/character.txt), so you can change it without changing code.
+- His character is a three-year-old **super genius with Google as his brain**. When chatting he sounds like a child: tiny sentences, small words, simple jokes, play-acting. When asked a real question, or to explain something, he answers it properly and correctly in simple words, searching Google first when that helps (`TONY_SEARCH=0` turns searching off). He never mocks people. The text is in [`robot/tony/character.txt`](../robot/tony/character.txt), so you can change it without changing code.
 - **His voice** is Gemini's youthful voice "Leda", told to speak like a three-year-old and raised a little in pitch (`TONY_TTS_VOICE`, `TONY_TTS_STYLE`, `TONY_TTS_PITCH`). Google refuses to design a child's voice from a description. He can giggle, gasp and laugh. The sound plays as it arrives, so it starts about a second after the reply is written.
+- **He knows the time and place.** Gemini is told the date, the time, and where he is. He has no GPS, so the place comes from the internet address of his network (`robot/tony/where.py`): right to the city, less on a phone hotspot. `TONY_LOCATION=0` turns it off.
+- **Waving** uses the robot's own wave, run once, which lifts his hand right up. Nothing else moves his body while it runs.
 - **His eyes** are always on: each spoken or typed message goes to Gemini with the current camera picture, so no special words are needed to make him look.
 - **Spoken commands** he acts on himself: stop, be quiet, you can talk, take a photo (or screenshot), look left, right, up or down, wave, remember, I am charged.
 - The word "stop" ends a conversation at once. "Be quiet" mutes him. Mute silences the voice until you unmute.

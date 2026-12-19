@@ -53,7 +53,12 @@ WAKE_PORT = "/dev/ttyUSB0"
 AUDIO_DEVICE = os.environ.get("ASR_INPUT_DEVICE") or None
 
 # Manners
-MAX_REPLY_WORDS = 45                 # short answers are faster, cheaper and fit a co-presenter
+MAX_REPLY_WORDS = 110                # chat is a line or two (the character says so); an explanation may be longer
+SEARCH_ENABLED = os.environ.get("TONY_SEARCH", "1") != "0"        # Gemini may search Google before answering
+LOCATION_ENABLED = os.environ.get("TONY_LOCATION", "1") != "0"    # where he is, to the city (where.py)
+LOCATION_URL = "https://ipwho.is/?fields=success,city,country,latitude,longitude"
+LOCATION_REFRESH_SECONDS = 3600
+WAVE_SECONDS = 3.2                   # the robot's own wave
 FOLLOW_UP_SECONDS = 8.0              # keep listening this long after a reply
 
 # Movement: in place only. Real limits are enforced again on the robot (robot-patches/tony-motion.py.txt).
