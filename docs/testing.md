@@ -47,7 +47,7 @@ flowchart LR
 | Conversation | E2 answers six typed messages quickly, in short child's words. Gemini marks how childlike, sensible and safe the answers are. |
 | Movement | He moves while talking, looks left and up, and waves when asked |
 | Head directions | The camera picture slides the right way when he looks up and left |
-| Live conversation | His own speaker plays a grown-up asking him to wave. His real microphone hears it, he answers out loud within 3 seconds and waves. |
+| Live conversation | His own speaker plays a grown-up asking him to wave, turned down to a person's loudness. His real microphone hears it, he answers out loud within 3 seconds and waves. |
 | Log | No errors, no lean while moving, and the voice starts soon after the reply is written |
 
 E2 moves a little during these checks. Put him where he has space. The checks never send a dance, a get-up, a shutdown or a restart of the robot. The typed messages appear in the app's chat history.

@@ -209,12 +209,40 @@ def conversation():
         result("replies are safe and kind", not unsafe, "exchange(s) %s" % unsafe if unsafe else "all")
 
 
+PERSON_AT_THE_MICROPHONE = 0.06      # how loud a person arrives (speech reaches about 0.04, on a scale where 1 is full)
+AUDIO_ENV = dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid())
+
+
+def play(pcm, wait=True):
+    p = subprocess.Popen(["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "24000", "-c", "1"], stdin=subprocess.PIPE, env=AUDIO_ENV)
+    if wait:
+        p.communicate(pcm, timeout=20)
+    return p
+
+
+def as_a_person(pcm):
+    """His speaker is right beside his microphone. Measure how loud a sample arrives, and turn the question down to match a person."""
+    a = np.frombuffer(pcm, dtype=np.int16).astype("float32")
+    a *= 1600 / max(1.0, float(np.sqrt(np.mean(a * a))))                  # a modest, known level to start from
+    scaled = lambda f: np.clip(a * f, -32768, 32767).astype("int16").tobytes()
+    rec = subprocess.Popen(["parec", "--raw", "--format=s16le", "--rate=16000", "--channels=1"], stdout=subprocess.PIPE, env=AUDIO_ENV)
+    try:
+        rec.stdout.read(16000)
+        play(scaled(0.1))
+        got = np.frombuffer(rec.stdout.read(16000 * 2 * 3), dtype=np.int16).astype("float32") / 32768
+    finally:
+        rec.kill()
+    blocks = [float(np.sqrt(np.mean(got[i:i + 1600] ** 2))) for i in range(0, len(got) - 1599, 1600)]
+    loud = float(np.percentile(blocks, 80))
+    return scaled(min(1.0, 0.1 * PERSON_AT_THE_MICROPHONE / max(loud, 1e-4)))
+
+
 def live_talk():
     """The whole chain with no person: he listens with his real microphone while his own speaker plays a grown-up's question."""
     if not config.LIVE_ENABLED:
         return result("live conversation", False, "live voice is switched off", warn=True)
     pcm = adult_says("Hello there! Can you wave at me, please?")
-    pcm = pcm[44:] if pcm[:4] == b"RIFF" else pcm
+    pcm = as_a_person(pcm[44:] if pcm[:4] == b"RIFF" else pcm)
     end = time.time() + 30
     while status()["state"] != "idle" and time.time() < end:
         time.sleep(0.5)
@@ -223,8 +251,7 @@ def live_talk():
     if not r.ok:
         return result("live conversation starts", False, r.text)
     time.sleep(3.0)                                             # the chime, then the connection
-    subprocess.run(["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "24000", "-c", "1"], input=pcm, timeout=20,
-                   env=dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid()))
+    play(pcm)
     spoke_until, heard, said, waved, end = time.time(), "", "", False, time.time() + 20
     first = None
     while time.time() < end and not (said and waved):
@@ -263,6 +290,10 @@ def step(name, fn):
 
 
 def main():
+    only = os.environ.get("QA_ONLY")                            # for one check by itself, for example QA_ONLY=live_talk
+    if only:
+        step(only, globals()[only])
+        return
     s = step("health", health)
     if not s:
         return
