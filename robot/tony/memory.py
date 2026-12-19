@@ -104,6 +104,7 @@ class Faces:
         import cv2
         import numpy as np
         self.cv2, self.np, self.memory = cv2, np, memory
+        self.lock = threading.Lock()
         d = os.path.join(config.MODELS_DIR, self.DETECTOR)
         r = os.path.join(config.MODELS_DIR, self.RECOGNISER)
         if not (os.path.exists(d) and os.path.exists(r)):
@@ -113,9 +114,19 @@ class Faces:
 
     def _faces(self, frame):
         h, w = frame.shape[:2]
-        self.det.setInputSize((w, h))
-        _, faces = self.det.detect(frame)
+        with self.lock:                                   # one picture at a time: recognising and looking share it
+            self.det.setInputSize((w, h))
+            _, faces = self.det.detect(frame)
         return [] if faces is None else faces
+
+    def offset(self, frame):
+        """How far the largest face is from the middle of the picture, in pixels (right, down), or None."""
+        faces = self._faces(frame)
+        if len(faces) == 0:
+            return None
+        f = max(faces, key=lambda r: r[2] * r[3])
+        h, w = frame.shape[:2]
+        return float(f[0] + f[2] / 2 - w / 2), float(f[1] + f[3] / 2 - h / 2)
 
     def embed_largest(self, frame):
         faces = self._faces(frame)

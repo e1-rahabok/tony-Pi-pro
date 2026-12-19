@@ -133,6 +133,7 @@ You change what E2 does with **environment variables** in the service. A variabl
 | `TONY_ARMS` | `1` | `0` keeps his arms still. |
 | `TONY_LEGS` | `1` | `0` keeps his legs still: no sway and no steps. |
 | `TONY_HEY_E2` | `1` | `0` turns "Hey E2" off. The app's **"Hey E2"** switch does the same. |
+| `TONY_ATTENTION` | `1` | `0` stops him turning his head towards your face while he listens. |
 | `TONY_SEARCH` | `1` | `0` stops Gemini searching Google. Searching is free for the first 5,000 a month on a paid account, then costs money. |
 | `TONY_LOCATION` | `1` | `0` stops E2 looking up which city he is in. |
 | `TONY_STEPS` | `1` | `0` stops the little step forward and back. The app's **Little steps** switch does the same. |

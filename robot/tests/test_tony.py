@@ -569,6 +569,41 @@ class TranslatorTests(unittest.TestCase):
         self.assertEqual(kinds.classify("Be quiet")[0], "quiet"); self.assertEqual(kinds.classify("Look left")[0], "move")
 
 
+class ConversationSignTests(unittest.TestCase):
+    """The nod for "your turn", the tilt while thinking, eye contact, and a wave goodbye."""
+    def setUp(self):
+        self.mo = motion.Motion("http://x/"); self.calls = []
+        self.mo._rpc = lambda method, *p: self.calls.append((method, p)) or (True, [], method)
+        self.t = tmain.Tony(); self.t.motion = mock.Mock(); self.t.camera = mock.Mock(); self.t.faces = mock.Mock()
+    def heads(self): return [(c[1][0]["head"]["pitch"], c[1][0]["head"]["yaw"]) for c in self.calls]
+    def test_the_nod_dips_and_ends_on_the_person(self):
+        self.mo.your_turn((150, 40))
+        self.assertEqual(self.heads(), [(30, 40), (150, 40)]); self.assertEqual(self.mo.last_cue, "your turn")
+    def test_a_sign_never_waits_for_or_fights_another_movement(self):
+        with self.mo.lock: self.assertFalse(self.mo.thinking(1))
+        self.mo.stop(); self.calls.clear()
+        self.assertFalse(self.mo.thinking(1)); self.assertEqual(self.calls, [])
+    def test_the_head_turns_towards_the_face_and_no_further_than_it_can(self):
+        self.t.faces.offset.return_value = (100.0, -50.0)            # to his right (+x) and above (-y)
+        self.t.attention = (0, 0); self.t.look_at_person()
+        self.assertEqual(self.t.attention, (30, -60))               # up, and to his right
+        self.t.faces.offset.return_value = (-900.0, -900.0); self.t.look_at_person()
+        self.assertEqual(self.t.attention, (150, 250))
+    def test_a_face_in_the_middle_or_no_face_keeps_him_still(self):
+        for off in ((10.0, 20.0), None):
+            self.t.faces.offset.return_value = off; self.t.look_at_person()
+        self.t.motion.glance.assert_not_called()
+    def test_he_tilts_his_head_only_if_the_answer_is_slow(self):
+        with mock.patch.object(config, "THINK_AFTER_SECONDS", 0.1):
+            self.t.start_thinking(); self.t.stop_thinking(); time.sleep(0.25)
+            self.t.motion.thinking.assert_not_called()
+            self.t.start_thinking(); time.sleep(0.25); self.t.motion.thinking.assert_called_once()
+    def test_goodbye_comes_with_a_wave_except_on_stage(self):
+        self.t.say = mock.Mock(); self.t.gestures = mock.Mock()
+        self.assertFalse(self.t.handle("bye")); self.t.gestures.assert_called_once_with(["wave"])
+        self.t.presenting = True; self.assertFalse(self.t.handle("bye")); self.t.gestures.assert_called_once()
+
+
 class SpeechLimitTests(unittest.TestCase):
     def setUp(self):
         gemini._full_until = 0.0; self.asked = []

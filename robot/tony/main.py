@@ -30,6 +30,8 @@ class Tony:
         self.performing = ""; self.dance_lock = threading.Lock()
         self.voice = Voice()
         self.voice.on_play = self.move_with_speech
+        self.attention = (150, 0)            # where the person is: (head pitch, yaw). He is short, so up.
+        self._thinking, self._side = None, 1
         self._talk = None               # (stop event, thread) while he moves with his speech
         self.camera = Camera()
         self.photos = Photos()
@@ -91,7 +93,7 @@ class Tony:
             "camera_ok": (not self.asleep) and self.camera.frame() is not None, "asleep": self.asleep,
             "faces_ready": self.faces is not None,
             "photos_signed_in": self.photos.configured(),
-            "motion": {"last_gesture": self.motion.last_gesture, "paused_s": max(0, int(self.motion.disabled_until - time.time())),
+            "motion": {"last_gesture": self.motion.last_gesture, "last_cue": str(getattr(self.motion, "last_cue", "")), "paused_s": max(0, int(self.motion.disabled_until - time.time())),
                        "last_error": self.motion.last_error, "legs_enabled": config.LEGS_ENABLED, "posture": self.motion.posture() if self.state != "getting up" else "getting up", "fallen": self.fallen, "fidgets": self.fidget_count},
             "health": self.health(),
             "shutdown": {"active": self.shutting_down, "steps": list(self.shutdown_steps)},
@@ -364,6 +366,8 @@ class Tony:
 
     def move_with_speech(self, playing):
         """Called by the voice as a sentence starts and ends: hands, head and a sway while he talks."""
+        if playing:
+            self.stop_thinking()
         if not playing:
             if self._talk:
                 stop, thread = self._talk
@@ -385,6 +389,43 @@ class Tony:
         thread = threading.Thread(target=job, daemon=True)
         self._talk = (stop, thread)
         thread.start()
+
+    # ---------- the small signs of a conversation ----------
+    def your_turn(self):
+        """A nod towards the person: he is ready to listen."""
+        self.stop_thinking()
+        if not (self.performing or self.fallen or self.shutting_down):
+            threading.Thread(target=self.motion.your_turn, args=(self.attention,), daemon=True).start()
+
+    def start_thinking(self):
+        """If no answer comes soon, tilt the head, so the person sees he is working on it."""
+        if self._thinking is None:
+            self._side = -self._side
+            self._thinking = threading.Timer(config.THINK_AFTER_SECONDS, self.motion.thinking, args=(self._side,))
+            self._thinking.daemon = True
+            self._thinking.start()
+
+    def stop_thinking(self):
+        if self._thinking is not None:
+            self._thinking.cancel()
+            self._thinking = None
+
+    def look_at_person(self):
+        """One small turn of the head towards the face he can see: eye contact."""
+        if not (config.ATTEND_ENABLED and self.faces):
+            return
+        try:
+            frame = self.camera.frame()
+            off = None if frame is None else self.faces.offset(frame)
+        except Exception as e:
+            self.event("error", "looking for your face failed: %s" % e)
+            return
+        if off is None or max(abs(off[0]), abs(off[1])) < config.ATTEND_DEADBAND:
+            return
+        pitch, yaw = self.attention                       # positive is up, and his left
+        self.attention = (int(max(-150, min(150, pitch - off[1] * config.ATTEND_GAIN))),
+                          int(max(-250, min(250, yaw - off[0] * config.ATTEND_GAIN))))
+        self.motion.glance(*self.attention)
 
     def may_step(self):
         battery_percent = self.pct()
@@ -700,6 +741,7 @@ class Tony:
         while not self.quit.is_set():
             self.state = "listening"
             # the first turn: be quick to give up (someone set off the wake word by accident); follow-ups: stay open longer
+            self.your_turn()
             text = self.voice.listen(None if first else config.CONVERSATION_FOLLOWUP_SECONDS)
             first = False
             if not text:
@@ -713,7 +755,10 @@ class Tony:
             self.last_heard = text
             self.event("heard", text)
             self.state = "thinking"
-            if not self.handle(text):
+            self.start_thinking()
+            more = self.handle(text)
+            self.stop_thinking()
+            if not more:
                 break
         self.remember_later([("grown-up" if role == "user" else "E2", t) for role, t in self.brain.history])
         self.state = "idle"
@@ -733,7 +778,10 @@ class Tony:
         if kind == "talk":
             self.voice.muted = False; self.say("Peekaboo! I am back!"); return True
         if kind == "bye":
-            self.say("Okay, bye bye!"); return False
+            self.say("Okay, bye bye!")
+            if not self.presenting:
+                self.gestures(["wave"])
+            return False
         if kind == "presenting":
             self.set_presenting(arg)
             self.say("Okay. I will be very good." if arg else "Yay! Playtime!"); return True

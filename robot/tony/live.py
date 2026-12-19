@@ -146,12 +146,15 @@ class Live:
         self.player = Player(self.tony.voice, self._on_sound)
         mic = threading.Thread(target=self._microphone, daemon=True)
         mic.start()
+        self.tony.your_turn()                       # connected and listening
+        threading.Thread(target=self._attend, daemon=True).start()
         try:
             self._receive()
         except Exception as e:
             self.tony.event("error", "live voice stopped: %s: %s" % (type(e).__name__, str(e)[:160]))
         finally:
             self.done.set()
+            self.tony.stop_thinking()
             self._finish_turn()
             self.player.close()
             self._close()
@@ -212,6 +215,7 @@ class Live:
             self.heard += piece
             self.last_activity = self.clock()
             self.tony.state = "thinking"
+            self.tony.start_thinking()
             if self.tony.brain.classify(self.heard)[0] == "stop":          # acted on at once, not at the end of the turn
                 self.tony.event("heard", self.heard.strip()); self.heard = ""
                 self.tony.emergency_stop("said stop")
@@ -235,6 +239,8 @@ class Live:
                 end = self.clock() + 8
                 while self.player.busy and self.clock() < end:
                     time.sleep(0.1)
+                if not self.tony.presenting:
+                    self.tony.gestures(["wave"])                           # goodbye
                 return False
         return True
 
@@ -308,9 +314,18 @@ class Live:
     def _on_sound(self, playing):
         self.tony.state = "speaking" if playing else "listening"
         if playing:
+            self.tony.stop_thinking()
             self.tony.voice.flush_wake()
         if not (playing and self.moving):
             self.tony.move_with_speech(playing)
+        if not playing and not self.done.is_set():
+            self.tony.your_turn()
+
+    def _attend(self):
+        """While he listens, keep his face towards yours."""
+        while not self.done.wait(config.ATTEND_SECONDS):
+            if not (self.player.busy or self.moving):
+                self.tony.look_at_person()
 
     def _microphone(self):
         import numpy as np

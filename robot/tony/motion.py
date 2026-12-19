@@ -34,6 +34,7 @@ TALK_POSES = (
     (20, 0, {}, 0),                                          # a little nod
 )
 WAVE_HEADS = ((150, 0),)          # he looks up at who he waves to
+NOD = 120                         # how far his head dips for "your turn"
 ARM_IDS, SWAY_IDS = ("6", "7", "8", "14", "15", "16"), ("1", "5", "9", "13")
 SWAY = 14                       # the most the robot accepts for a leg
 STEP_HEADS = ((150, 150), (60, -150), (150, 0))   # (pitch, yaw) while he steps
@@ -65,6 +66,7 @@ class Motion:
         self.baseline = None            # gravity vector at rest
         self.disabled_until = 0.0
         self.last_gesture = ""
+        self.last_cue = ""               # the last small conversation sign: "your turn" or "thinking"
         self.last_error = ""
         self.body_moved = False         # True once an arm or leg gesture has been sent since the last full neutral
         self.cancel = threading.Event()  # set by stop(): a dance in progress ends at once
@@ -311,6 +313,34 @@ class Motion:
         if not ok:
             self._hold_still()
         return ok
+
+    # --- small signs a person gives in a conversation: the head only, and never waiting for another movement ---
+    def glance(self, pitch, yaw, ms=300):
+        """Point his head. Does nothing while something else is moving him, or after a stop."""
+        if time.time() < self.disabled_until or not self.lock.acquire(blocking=False):
+            return False
+        try:
+            self._rpc("TonyPose", {"head": {"pitch": max(-150, min(150, int(pitch))), "yaw": max(-250, min(250, int(yaw)))}, "ms": ms})
+            return True
+        except RpcError:
+            return False
+        finally:
+            self.lock.release()
+
+    def your_turn(self, at):
+        """A small nod that ends with his face up at the person: now he is listening. at: (pitch, yaw) of the person."""
+        pitch, yaw = at
+        if self.glance(pitch - NOD, yaw, 250):
+            self.last_cue = "your turn"
+            time.sleep(0.3)
+            self.glance(pitch, yaw, 250)
+
+    def thinking(self, side):
+        """Head up and to one side, as people do while they work something out. side: 1 or -1."""
+        if not self.glance(150, 180 * side, 700):
+            return False
+        self.last_cue = "thinking"
+        return True
 
     def talk(self, stop, calm=False, steps=False):
         """Hands, head and a little sway for as long as he is speaking, and now and then a little step: a small child

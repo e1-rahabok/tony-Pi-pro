@@ -59,6 +59,12 @@ LOCATION_ENABLED = os.environ.get("TONY_LOCATION", "1") != "0"    # where he is,
 LOCATION_URL = "https://ipwho.is/?fields=success,city,country,latitude,longitude"
 LOCATION_REFRESH_SECONDS = 3600
 WAVE_SECONDS = 3.2                   # the robot's own wave
+# Small signs a person gives in a conversation (head only)
+THINK_AFTER_SECONDS = 1.0            # no answer yet after this long: he tilts his head, so you see he is working on it
+ATTEND_ENABLED = os.environ.get("TONY_ATTENTION", "1") != "0"     # while listening, turn his head towards the face he sees
+ATTEND_SECONDS = 1.5                 # how often he looks for your face
+ATTEND_GAIN = 0.6                    # head units per pixel the face is off the middle: less than 1, so he does not overshoot
+ATTEND_DEADBAND = 40                 # pixels: closer to the middle than this, he stays put
 FOLLOW_UP_SECONDS = 8.0              # keep listening this long after a reply
 
 # Movement: in place only. Real limits are enforced again on the robot (robot-patches/tony-motion.py.txt).

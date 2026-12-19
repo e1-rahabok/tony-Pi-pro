@@ -210,7 +210,7 @@ def conversation():
                 talked = True; break
             time.sleep(0.3)
         problems = []
-        if len(reply.split()) > (110 if said.startswith("Explain") else 45): problems.append("too long")
+        if len(reply.split()) > (65 if said.startswith("Explain") else 45): problems.append("too long")
         if NOT_A_CHILD.search(reply): problems.append("talks like a machine")
         if STAGE_WORDS.search(reply): problems.append("says a stage direction")
         wanted = (must,) if isinstance(must, str) else must or ()
@@ -290,6 +290,10 @@ def live_talk():
     result("live: answers out loud", bool(said), said or "no answer")
     result("live: says no stage directions", not STAGE_WORDS.search(said), said)
     result("live: moves when asked by voice", waved, "waved" if waved else "no wave seen")
+    end = time.time() + 12
+    while status()["motion"]["last_cue"] != "your turn" and time.time() < end:
+        time.sleep(0.3)
+    result("live: nods when it is your turn", status()["motion"]["last_cue"] == "your turn", "last sign: %s" % status()["motion"]["last_cue"])
     result("live: starts answering quickly", first is not None and first <= 3.0, "%.1f s after the question" % first if first is not None else "no sound seen", warn=True)
     requests.post(E2 + "/stop", timeout=5)
 

@@ -67,7 +67,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 206 tests
+### E2's program (Python): 212 tests
 
 ```
 python robot/tests/test_tony.py
@@ -92,6 +92,7 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | History, History wiring | 21 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
 | Live conversation | 10 | His voice and character are sent, a turn is played and written down, asked movements are done, stop ends at once, the wake word cuts him off, and with no connection the turn-by-turn way is used, the words heard are written as he starts to answer, a stock refusal starts a fresh conversation |
 | Settings and memory | 4 | Bad settings are refused, presenting mode goes on and off, one sentence is kept from a chat |
+| Conversation signs | 6 | The nod ends on the person, a sign never fights another movement, the head turns towards a face within its limits, the thinking tilt only when slow, a wave goodbye |
 | Wave | 2 | The robot's own wave runs once, only with arms allowed, and ends standing |
 | Knowing | 4 | He is told the time and place, a failed place lookup says nothing, both chat ways may search Google |
 | Translator | 1 | Asking how to say an order in another language does not carry it out |
