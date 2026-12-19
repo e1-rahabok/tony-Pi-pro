@@ -68,7 +68,7 @@ stateDiagram-v2
 
 - He speaks at wake-up, after the wake word, and when asked. He does not interrupt.
 - His character is a real three-year-old: tiny sentences, small words, simple jokes, and play-acting when asked. He knows grown-up things but says them as a child would. He never mocks people. The text is in [`robot/tony/character.txt`](../robot/tony/character.txt), so you can change it without changing code.
-- **His voice** is Gemini's youthful voice "Leda", told to speak like a three-year-old and raised a little in pitch (`TONY_TTS_VOICE`, `TONY_TTS_STYLE`, `TONY_TTS_PITCH`). Google refuses to design a child's voice from a description. He can giggle, gasp and laugh. The sound plays as it arrives, so he starts talking in about a second.
+- **His voice** is Gemini's youthful voice "Leda", told to speak like a three-year-old and raised a little in pitch (`TONY_TTS_VOICE`, `TONY_TTS_STYLE`, `TONY_TTS_PITCH`). Google refuses to design a child's voice from a description. He can giggle, gasp and laugh. The sound plays as it arrives, so it starts about a second after the reply is written.
 - **His eyes** are always on: each spoken or typed message goes to Gemini with the current camera picture, so no special words are needed to make him look.
 - **Spoken commands** he acts on himself: stop, be quiet, you can talk, take a photo (or screenshot), look left, right, up or down, wave, remember, I am charged.
 - The word "stop" or "be quiet" ends a conversation. Mute silences the voice until you unmute.
