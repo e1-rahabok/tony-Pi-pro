@@ -132,7 +132,7 @@ class TalkingMotionTests(unittest.TestCase):
         self.assertFalse(self.mo.wave()); self.assertEqual(self.calls, [])
     def test_speech_starts_and_ends_the_movement(self):
         t = tmain.Tony(); t.motion = mock.Mock(); started = []
-        t.motion.talk.side_effect = lambda stop, calm=False: started.append(stop.wait(5))
+        t.motion.talk.side_effect = lambda stop, calm=False, steps=False: started.append(stop.wait(5))
         t.move_with_speech(True); t.move_with_speech(False)
         self.assertEqual(started, [True]); self.assertIsNone(t._talk)
 
@@ -434,6 +434,69 @@ def fake_factory(folder):
         db.execute('CREATE TABLE ActionGroup ("Index" INTEGER PRIMARY KEY, Time INT, Servo1 INT, Servo2 INT)')
         db.executemany("insert into ActionGroup values (?,?,?,?)", [(i + 1, 100, 500, i) for i in range(n)])
         db.commit(); db.close()
+
+class LittleStepTests(unittest.TestCase):
+    """One step forward and one back: run once, only when upright and allowed, and Stop ends it."""
+    def setUp(self):
+        self.mo = motion.Motion("http://x/"); self.calls = []; self.build_step = choreography.build_step
+        self.mo._rpc = lambda method, *p: self.calls.append((method, p)) or (True, [], method)
+        self.mo.posture = lambda v=None: "upright"
+        self.p = [mock.patch.object(choreography, "build_step", lambda: ("../e2_step", 0.05)),
+                  mock.patch.object(config, "STEP_SETTLE_SECONDS", 0), mock.patch.object(config, "STEPS_ENABLED", True),
+                  mock.patch.object(config, "LEGS_ENABLED", True)]
+        for x in self.p: x.start()
+    def tearDown(self):
+        for x in self.p: x.stop()
+    def runs(self): return [c[1] for c in self.calls if c[0] == "RunAction"]
+    def test_it_runs_once_moves_only_the_head_meanwhile_and_stands(self):
+        self.assertTrue(self.mo.step()); self.assertEqual(self.runs(), [("../e2_step", 1)])
+        self.assertTrue(all(set(c[1][0]) == {"head", "ms"} for c in self.calls if c[0] == "TonyPose"))
+        self.assertEqual(self.calls[-1][0], "TonyNeutral")
+    def test_no_step_when_off_lying_or_just_stopped(self):
+        with mock.patch.object(config, "STEPS_ENABLED", False): self.assertFalse(self.mo.step())
+        self.mo.posture = lambda v=None: "front"; self.assertFalse(self.mo.step())
+        self.mo.posture = lambda v=None: "upright"; self.mo.stop(); self.assertFalse(self.mo.step())
+        self.assertEqual(self.runs(), [])
+    def test_stop_ends_a_step(self):
+        with mock.patch.object(choreography, "build_step", lambda: ("../e2_step", 5)):
+            threading.Timer(0.2, self.mo.stop).start()
+            start = time.monotonic(); self.assertFalse(self.mo.step())
+        self.assertLess(time.monotonic() - start, 3)
+        self.assertIn("StopActionGroup", [c[0] for c in self.calls])
+    def test_talking_steps_now_and_then_but_not_when_presenting(self):
+        for calm, expected in ((True, 0), (False, 1), (False, 1)):      # the third time is too soon for another
+            stop = threading.Event(); threading.Timer(1.8, stop.set).start()
+            self.mo.talk(stop, calm, steps=True)
+            self.assertEqual(len(self.runs()), expected)
+    def test_asking_makes_him_step_unless_the_battery_is_tiny(self):
+        t = tmain.Tony(); t.motion = mock.Mock(); t.level = lambda: "ok"
+        t.pct = lambda: 80; t.gestures(["step"]); t.motion.step.assert_called_once()
+        t.pct = lambda: 22; self.assertFalse(t.gestures(["step"])); t.motion.step.assert_called_once()
+    def test_the_words_that_ask_for_it(self):
+        for said in ("Walk over here to me.", "Take a step", "Can you take one little step?", "Move your feet", "E2, come here"):
+            self.assertEqual(brain.movement(said), ["step"], said)
+        for said in ("Walk me through your battery", "Tell me about a walk in the park", "Where did you come from?"):
+            self.assertIsNone(brain.movement(said), said)
+    def test_the_step_file_is_one_forward_then_one_back(self):
+        import sqlite3
+        src, out = tempfile.mkdtemp(), tempfile.mkdtemp()
+        columns = ", ".join("Servo%d INT" % i for i in range(1, 19))
+        for name in ("go_forward_one_step", "back_one_step"):
+            db = sqlite3.connect(os.path.join(src, name + ".d6a"))
+            db.execute('CREATE TABLE ActionGroup ("Index" INTEGER PRIMARY KEY, Time INT, %s)' % columns)
+            db.executemany("insert into ActionGroup values (%s)" % ",".join("?" * 20), [[i + 1, 200] + [500] * 18 for i in range(8)])
+            db.commit(); db.close()
+        name, seconds = self.build_step(src, out)
+        rows = sqlite3.connect(os.path.join(out, "e2_step.d6a")).execute("select * from ActionGroup").fetchall()
+        self.assertTrue(name.endswith("/e2_step")); self.assertEqual(len(rows), 16); self.assertGreater(seconds, 3)
+    def test_the_arms_swing_and_end_where_he_stands(self):
+        rows = [[i + 1, 400] + [500] * 18 for i in range(6)]
+        choreography.swing_arms(rows)
+        self.assertNotEqual(rows[0][7], 575)                                   # servo 6 is column 7
+        self.assertEqual({s: rows[-1][s + 1] for s in choreography.STAND_ARMS}, choreography.STAND_ARMS)
+        for row in rows:
+            self.assertLessEqual(row[8], 800); self.assertGreaterEqual(row[16], 200)      # 7 and 15 only move outwards
+
 
 class BreakDanceTests(unittest.TestCase):
     """The wake-up break dance: cut from the robot's own files, each part run once, no floor moves after a fall, stop ends it."""

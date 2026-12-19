@@ -26,8 +26,12 @@ def written(text):
     """The words as they are shown and saved: without the sound marks meant for the voice."""
     return SOUND_TAGS.sub("", text).strip()
 
+RE_STEP = re.compile(r"^\W*(?:(?:e ?2|tony|please|can you|could you|now)\W+)*(?:walk(?!\s+(?:me|us|through)\b)|come (?:over )?here|come to me|step (?:forward|back))\b|\b(?:take (?:a |one )?(?:little |small |baby )?step|move your (?:feet|foot|legs?))\b", re.I)
+
 def movement(text):
-    """The gestures a spoken request asks for, or None. "Move your head left and right" gives two glances."""
+    """The moves a spoken request asks for, or None. "Move your head left and right" gives two glances."""
+    if RE_STEP.search(text):
+        return ["step"]
     m = RE_HEAD.search(text)
     if m:
         return [HEAD_GESTURES[w] for w in re.findall(r"left|right|up|down", m.group(1).lower())]

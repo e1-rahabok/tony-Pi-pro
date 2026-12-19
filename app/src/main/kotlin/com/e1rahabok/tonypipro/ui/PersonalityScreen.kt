@@ -83,6 +83,9 @@ fun PersonalityScreen(session: RobotSession, onBack: () -> Unit) {
                     SwitchRow("Presenting mode", "Quiet and short, for a talk or a customer.", s.presenting, !busy) {
                         change(if (it) "Presenting mode is on." else "Playtime.", TonySettingsJson.changes(presenting = it))
                     }
+                    SwitchRow("Little steps", "One step forward and back now and then. Turn off when he stands on a table.", s.steps, !busy) {
+                        change(if (it) "Little steps are on." else "He keeps his feet still.", TonySettingsJson.changes(steps = it))
+                    }
                     SwitchRow("Live voice", "Answers in about a second. Say \"Hello Hiwonder\" to cut in.", s.live, !busy) {
                         change(if (it) "Live voice is on." else "Live voice is off.", TonySettingsJson.changes(live = it))
                     }

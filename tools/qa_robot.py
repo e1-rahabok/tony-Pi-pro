@@ -271,7 +271,10 @@ def live_talk():
 
 
 def movement():
-    for said, gesture in MOVES:
+    steps = requests.get(E2 + "/settings", timeout=5).json().get("steps")
+    if not steps:
+        result("moves when asked: a little step", False, "skipped: little steps are switched off", warn=True)
+    for said, gesture in MOVES + ((("Take a little step.", "little step"),) if steps else ()):
         reply, _, t0 = ask(said)
         seen, end = "", time.time() + 15
         while time.time() < end and seen != gesture:

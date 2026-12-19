@@ -364,7 +364,7 @@ class Tony:
         if not playing:
             if self._talk:
                 stop, thread = self._talk
-                stop.set(); thread.join(timeout=5); self._talk = None
+                stop.set(); thread.join(timeout=10); self._talk = None
             return
         if (self._talk or self.shutting_down or self.performing or self.fallen
                 or self.level() in ("critical", "stop")):
@@ -372,15 +372,20 @@ class Tony:
         stop = threading.Event()
 
         calm = self.presenting
+        steps = self.may_step()
 
         def job():
             try:
-                self.motion.talk(stop, calm)
+                self.motion.talk(stop, calm, steps)
             except Exception as e:
                 self.event("error", "movement while talking failed: %s" % e)
         thread = threading.Thread(target=job, daemon=True)
         self._talk = (stop, thread)
         thread.start()
+
+    def may_step(self):
+        battery_percent = self.pct()
+        return battery_percent is None or battery_percent >= config.STEP_MIN_BATTERY
 
     # ---------- settings ----------
     def apply_settings(self, data):
@@ -420,6 +425,8 @@ class Tony:
         try:
             if what == ["wave"]:
                 return self.motion.wave()
+            if what == ["step"]:
+                return self.may_step() and self.motion.step()
             return all([self.motion.do(g, hold=0.4, ms=700) for g in what])
         except Exception as e:
             self.event("error", "movement failed: %s" % e)
@@ -455,6 +462,8 @@ class Tony:
         """A movement asked for by voice. It says it first, then moves, so the two never fight over the body."""
         if self.level() in ("critical", "stop"):
             self.say("I am too sleepy to move. My battery is tiny."); return
+        if what == ["step"]:
+            self.motion.last_step = time.monotonic()          # so he does not also step while saying this
         self.say(random.choice(("Okay! Watch me!", "Ooh, yes! Look!", "Here I go!")))
         if not self.gestures(what):
             self.say("Uh oh. My body will not do that right now.")

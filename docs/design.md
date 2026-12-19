@@ -85,7 +85,7 @@ stateDiagram-v2
 
 ### Moving
 
-- In place only, with no steps. While he speaks, his head, arms and a small side-to-side leg sway move with him. Between conversations he fidgets every 10 to 25 seconds. `TONY_ARMS=0` or `TONY_LEGS=0` turns a part off.
+- He does not walk. While he speaks, his head, arms and a small side-to-side leg sway move with him. Now and then (at most every 30 seconds) he takes **one little step forward and one back**, run once from the robot's own step files with his arms swinging. He also does it when asked to walk or come. He cannot see the edge of a table: the **Little steps** switch on the app turns it off. No steps while presenting or below 25% battery. Between conversations he fidgets every 10 to 25 seconds. `TONY_ARMS=0` or `TONY_LEGS=0` turns a part off.
 - Every movement is limited again inside the robot code. A tilt, including being picked up, stops it for 30 seconds. Movement with speech also ends after 30 seconds at most.
 - **No action ever loops.** The repeat count is never `0`, because a looping action keeps going if the connection drops.
 - The wake-up dance goes down to the floor, so he needs clear, flat space. A fall stops it, and the floor part starts only if he is still on his feet.

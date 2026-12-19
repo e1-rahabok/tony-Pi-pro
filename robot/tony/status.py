@@ -119,7 +119,7 @@ def build_app(tony):
     # ---- What the owner can change from the app (settings.py). Like every route here it has no password: home network only. ----
     def settings_view():
         data = settings.load()
-        return {"presenting": tony.presenting, "live": config.LIVE_ENABLED, "voice": config.TTS_VOICE, "pitch": config.TTS_PITCH,
+        return {"presenting": tony.presenting, "live": config.LIVE_ENABLED, "steps": config.STEPS_ENABLED, "voice": config.TTS_VOICE, "pitch": config.TTS_PITCH,
                 "style": config.TTS_STYLE, "voices": list(settings.VOICES), "character": data.get("character") or tony.default_character,
                 "character_changed": "character" in data, "max_character": settings.MAX_CHARACTER}
 

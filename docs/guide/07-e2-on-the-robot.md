@@ -97,6 +97,7 @@ It should get up, look around and say hello, with no phone.
 Tap **Character** at the top of the app. You can change:
 
 - **Presenting mode:** quiet and short, for a talk or a customer.
+- **Little steps:** now and then one step forward and one back, also when you ask him to walk or come. **Turn this off when he stands on a table.** He cannot see the edge.
 - **Live voice:** answers in about a second.
 - **Voice** and **pitch** (higher sounds smaller).
 - **Who he is:** the text that tells Gemini how E2 talks and behaves. **Use built-in** puts the original text back.
@@ -117,7 +118,8 @@ You change what E2 does with **environment variables** in the service. A variabl
 | `TONY_FOLLOWUP_SECONDS` | `30` | How long a conversation stays open for your next question. |
 | `TONY_AUTO_GETUP` | `1` | `0` means he does not get up by himself. |
 | `TONY_ARMS` | `1` | `0` keeps his arms still. |
-| `TONY_LEGS` | `1` | `0` keeps his legs still. The leg move is a small sway, with no steps. |
+| `TONY_LEGS` | `1` | `0` keeps his legs still: no sway and no steps. |
+| `TONY_STEPS` | `1` | `0` stops the little step forward and back. The app's **Little steps** switch does the same. |
 | `TONY_SHUTDOWN_ON_EMPTY` | `1` | `0` turns off the clean shutdown at 20 %. |
 | `TONY_DANCE` | `0` | `1` turns on the break dance at wake-up. In this dance he goes down to the floor. So he needs clear, flat space. |
 | `TONY_VENDOR_SERVICES` | `tonypi.service,joystick.service` | Factory services that E2 stops himself at shutdown (see [chapter 10](10-troubleshooting.md)). |

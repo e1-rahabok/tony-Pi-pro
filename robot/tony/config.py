@@ -58,7 +58,11 @@ FIDGET_MIN_SECONDS = 10
 FIDGET_MAX_SECONDS = 25
 TALK_MAX_SECONDS = 30.0           # movement while speaking ends after this long, whatever the voice is doing
 ARMS_ENABLED = os.environ.get("TONY_ARMS", "1") != "0"
-LEGS_ENABLED = os.environ.get("TONY_LEGS", "1") != "0"   # a small side-to-side sway only
+LEGS_ENABLED = os.environ.get("TONY_LEGS", "1") != "0"   # a small side-to-side sway while he talks
+STEPS_ENABLED = os.environ.get("TONY_STEPS", "1") != "0"   # now and then one little step forward and one back (not while presenting)
+STEP_EVERY_SECONDS = 30     # not more often than this while he talks
+STEP_SETTLE_SECONDS = 0.5   # the robot plays a move file a little slower than its frame times
+STEP_MIN_BATTERY = 25       # no steps below this
 TILT_ABORT_FRACTION = 0.20           # leave and stay still if gravity direction shifts more than this
 TILT_PAUSE_SECONDS = 30.0            # how long he stays still after that (being picked up counts too)
 

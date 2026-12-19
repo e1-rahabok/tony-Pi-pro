@@ -1,5 +1,6 @@
 """Tony's movement. All commands go to the robot's own service (TonyPose/TonyNeutral/TonyImu), which clamps every
-value again. In place only: no walking, no stepping, no action group is ever started from here."""
+value again. He does not walk: the only leg moves are a small sway, one little step forward and back, and the dances."""
+import itertools
 import json
 import random
 import threading
@@ -34,7 +35,8 @@ TALK_POSES = (
 )
 WAVE_POSES = tuple((150, 0, {"7": -130, "8": e}, 0) for e in (90, 30, 90, 30, 90))
 ARM_IDS, SWAY_IDS = ("6", "7", "8", "14", "15", "16"), ("1", "5", "9", "13")
-SWAY = 10
+SWAY = 14                       # the most the robot accepts for a leg
+STEP_HEADS = ((150, 150), (60, -150), (150, 0))   # (pitch, yaw) while he steps
 
 
 def frame(pose, ms):
@@ -68,6 +70,8 @@ class Motion:
         self.cancel = threading.Event()  # set by stop(): a dance in progress ends at once
         self.dancing = False
         self.singing = False
+        self.stepping = False
+        self.last_step = -1e9
 
     def _rpc(self, method, *params):
         body = {"jsonrpc": "2.0", "method": method, "params": list(params), "id": 1}
@@ -196,7 +200,7 @@ class Motion:
                 self._rpc("SingAndDance", "0")                     # ends the music and the dance, then stands
             except RpcError:
                 pass
-        if self.dancing:
+        if self.dancing or self.stepping:
             try:
                 self._rpc("StopActionGroup", "stopActionGroup")     # ends a walking step that is running
             except RpcError:
@@ -265,12 +269,47 @@ class Motion:
             if moved:
                 self.neutral(600)
 
-    def talk(self, stop, calm=False):
-        """Hands, head and a little sway for as long as he is speaking. calm (presenting): only the head."""
+    def step(self):
+        """One little step forward and one back, each once, arms swinging and head turning. True if he did it."""
+        if not (config.STEPS_ENABLED and config.LEGS_ENABLED) or time.time() < self.disabled_until:
+            return False
+        if self.posture() != "upright":
+            return False
+        try:
+            name, seconds = choreography.build_step()
+        except Exception as e:
+            self.last_error = "step: could not build it (%s)" % e
+            return False
+        with self.lock:
+            self.cancel.clear()
+            self.stepping, self.body_moved, self.last_step = True, True, time.monotonic()
+            try:
+                self._rpc("RunAction", name, 1)
+                end, heads = time.monotonic() + seconds + config.STEP_SETTLE_SECONDS, itertools.cycle(STEP_HEADS)
+                while time.monotonic() < end:
+                    pitch, yaw = next(heads)
+                    self._rpc("TonyPose", {"head": {"pitch": pitch, "yaw": yaw}, "ms": 600})
+                    if self.cancel.wait(min(0.8, max(0.0, end - time.monotonic()))):
+                        return False
+            finally:
+                self.stepping = False
+        self.last_gesture = "little step"
+        ok = self.tilt_ok()
+        self.neutral(600)
+        if not ok:
+            self._hold_still()
+        return ok
+
+    def talk(self, stop, calm=False, steps=False):
+        """Hands, head and a little sway for as long as he is speaking, and now and then a little step: a small child
+        cannot stand still. calm (presenting): only the head."""
         self.last_gesture = "talking"
         poses = random.sample(TALK_POSES, len(TALK_POSES))
         if calm:
             poses = [(pitch, yaw // 2, {}, 0) for pitch, yaw, _, _ in poses]
+        elif steps and time.monotonic() - self.last_step >= config.STEP_EVERY_SECONDS:
+            if self.sequence(poses[:2], stop) and not stop.is_set():    # he starts talking, then steps if there is more to say
+                self.step()
         return self.sequence(poses, stop, loop=True)
 
     def wave(self):

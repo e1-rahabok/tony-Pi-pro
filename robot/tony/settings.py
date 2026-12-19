@@ -6,8 +6,8 @@ from . import config
 # Google's prebuilt voices that the app may offer.
 VOICES = ("Leda", "Puck", "Zephyr", "Aoede", "Kore", "Fenrir", "Laomedeia", "Autonoe", "Achird", "Sadachbia", "Charon", "Orus")
 MAX_CHARACTER = 4000
-_DEFAULTS = {"TTS_VOICE": config.TTS_VOICE, "TTS_PITCH": config.TTS_PITCH, "TTS_STYLE": config.TTS_STYLE, "LIVE_ENABLED": config.LIVE_ENABLED}
-_KEYS = {"voice": "TTS_VOICE", "pitch": "TTS_PITCH", "style": "TTS_STYLE", "live": "LIVE_ENABLED"}
+_DEFAULTS = {"TTS_VOICE": config.TTS_VOICE, "TTS_PITCH": config.TTS_PITCH, "TTS_STYLE": config.TTS_STYLE, "LIVE_ENABLED": config.LIVE_ENABLED, "STEPS_ENABLED": config.STEPS_ENABLED}
+_KEYS = {"voice": "TTS_VOICE", "pitch": "TTS_PITCH", "style": "TTS_STYLE", "live": "LIVE_ENABLED", "steps": "STEPS_ENABLED"}
 
 
 def path():
@@ -50,7 +50,7 @@ def check(changes):
                 out[key] = value.strip()
             else:
                 raise ValueError("That text is too long.")
-        elif key in ("presenting", "live"):
+        elif key in ("presenting", "live", "steps"):
             if not isinstance(value, bool):
                 raise ValueError("%s is on or off." % key)
             out[key] = value

@@ -43,7 +43,7 @@ We did **not** write the robot's software from nothing. The factory software (th
 | **E2's own program** (`tony.service`) | A program in Python (a programming language). It starts at power-on. It decides when to speak, move, sleep and shut down. | We can change E2 without touching the factory software. |
 | **Gets up by itself** | A tilt sensor tells E2 if he is lying on his front or back. Then he runs the factory "stand up" move. | A robot that falls over should not wait for a person. He tries at most 3 times in 10 minutes. |
 | **Looks around, then says hello** | He looks left, right and up. He takes a picture each time. He waves. Then he says one short hello, different each time. | Like a person waking up and taking in the room. |
-| **Moves as he talks** | His head, arms and legs move a little while he speaks. He does not walk. A break dance at wake-up can be switched on. | A child does not stand still. |
+| **Moves as he talks** | His head, arms and legs move a little while he speaks. He takes one little step forward and back now and then, but does not walk. A break dance at wake-up can be switched on. | A child does not stand still. |
 | **Dance button** | The factory's four music dances and a few short moves. You start them from the app. They run one at a time, and you can press Stop. | A class can see him dance without voice commands. |
 | **Personality and voice** | A "character sheet" (a text of instructions) tells Gemini to be a three-year-old. The voice is a youthful one, told to talk like a small child. | It makes him nice to be with. |
 | **Conversation that stays open** | A wake word is a phrase that wakes him. After the wake word, he listens for 30 seconds. You can ask again with no wake word. | Saying "Hello Hiwonder" every time is tiring. |
@@ -138,7 +138,7 @@ The last step cannot be proved. A robot that is off cannot say "I am off". So we
 
 ## What we did **not** do
 
-- E2 does not walk or step. The head, arm and leg moves have run on the real robot, on the floor, with a person near.
+- E2 does not walk across a room. The head, arm and leg moves have run on the real robot, on the floor, with a person near.
 - Live two-way voice (you can interrupt him) is not built. He waits for you to finish before he answers.
 - A second wake word of our own ("Hi E2") does not work. The voice module (the robot's listening part) only knows "Hello Hiwonder".
 - Wi-Fi for a new place (hotel, office) is built ([chapter 13](13-venue-wifi.md)). It has saved networks in an order and a Wi-Fi screen in the app. It has a watchdog (a program that checks for problems) on the robot. The seeking, the repair and the phone-hotspot join have not been tested on a real failure.

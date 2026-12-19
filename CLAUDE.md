@@ -42,7 +42,7 @@ The Gradle project is at the repository root: `:core` (Kotlin with no Android co
   - Never loop an action. The repeat count is never `0`, because the robot keeps going if the connection drops.
   - Keep the Stop button and the heartbeat as described in `docs/design.md`.
   - Test new movement with the robot on its stand, feet off the ground.
-  - E2's small moves on the spot (head, arms, a slight leg sway) need no approval. Ask before anything bigger, or a new leg move: someone should be near.
+  - E2's small moves on the spot (head, arms, a slight leg sway, one little step forward and back) need no approval, but check he is on the floor before the step runs. Ask before anything bigger, or a new leg move: someone should be near.
   - Never send Shutdown or Reboot to the real robot unless the owner is at the robot.
 - **The robot's ports have no password.** The owner accepted this for a home network.
 - **The robot's address changes.** Use discovery (UDP port 9027) or ask. Do not hard-code one.

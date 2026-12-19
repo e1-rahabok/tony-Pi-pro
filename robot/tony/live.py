@@ -14,7 +14,8 @@ from .brain import written
 
 _STR = lambda *values: dict({"type": "STRING"}, **({"enum": list(values)} if values else {}))
 MOVES = {"wave": ["wave"], "look_left": ["glance_left"], "look_right": ["glance_right"], "look_up": ["look_up"],
-         "look_down": ["look_down"], "look_left_and_right": ["glance_left", "glance_right"]}
+         "look_down": ["look_down"], "look_left_and_right": ["glance_left", "glance_right"],
+         "little_step": ["step"]}
 
 
 def _tool(name, description, **properties):
@@ -25,7 +26,7 @@ def _tool(name, description, **properties):
 
 
 TOOLS = [{"functionDeclarations": [
-    _tool("move", "Move your body because someone asked you to look somewhere or wave.", what=_STR(*MOVES)),
+    _tool("move", "Move your body because someone asked you to look somewhere, wave, take a step, walk or come closer.", what=_STR(*MOVES)),
     _tool("take_photo", "Take a photo or screenshot of what you see, when asked."),
     _tool("remember", "Save one short fact about Iwan because he asked you to remember it.", fact=_STR()),
     _tool("presenting", "Turn presenting mode on (quiet and short, for a talk or a customer) or off (playtime), when asked.", on={"type": "BOOLEAN"}),
