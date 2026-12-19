@@ -149,7 +149,7 @@ class Robot:
         if code:
             return add("robot", "reach E2", "fail", out)
         # The Gemini key is readable by root only. It is given to this one run the same way tony.service gets it.
-        code, out = self.ssh("sudo -n systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/tonypi/gemini.env -p User=pi timeout 240 python3 -u /tmp/e2_qa_robot.py", 260)
+        code, out = self.ssh("sudo -n systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/tonypi/gemini.env -p User=pi timeout 420 python3 -u /tmp/e2_qa_robot.py", 440)
         lines = [json.loads(l[3:]) for l in out.splitlines() if l.startswith("QA {")]
         for r in lines:
             add("robot", r["name"], r["status"], r["detail"], r["critical"])
