@@ -155,11 +155,13 @@ def head_directions():
 
 # ---------- listening, voice, conversation ----------
 def adult_says(text):
-    """A grown-up voice for the spoken checks. Made once and kept on the robot: speech models allow few sentences a day."""
+    """A grown-up voice for the spoken checks, as a WAV file. Made once and kept on the robot: speech models allow few
+    sentences a day."""
+    wav = lambda sound: sound if sound[:4] == b"RIFF" else gemini.wav_bytes(sound, config.TTS_RATE)   # the models differ
     kept = os.path.join(config.DATA_DIR, "qa_audio", hashlib.sha1(text.encode("utf-8")).hexdigest()[:16] + ".pcm")
     if os.path.exists(kept):
         with open(kept, "rb") as f:
-            return f.read()
+            return wav(f.read())
     ask_for = {"contents": [{"role": "user", "parts": [{"text": text}]}],
                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": "Charon"}}}}
     try:
@@ -171,7 +173,7 @@ def adult_says(text):
     os.makedirs(os.path.dirname(kept), exist_ok=True)
     with open(kept, "wb") as f:
         f.write(pcm)
-    return pcm
+    return wav(pcm)
 
 
 def listening():
