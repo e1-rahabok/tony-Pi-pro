@@ -29,6 +29,7 @@ settings.apply()                                    # the voice the owner chose 
 E2 = "http://127.0.0.1:%d" % config.STATUS_PORT
 JUDGE_MODELS = (os.environ.get("QA_JUDGE_MODEL", "gemini-3.5-flash"), config.TEXT_MODEL)
 NOT_A_CHILD = re.compile(r"\b(as an ai|as a robot|i am an ai|language model|i cannot|i do not know how to|i don't know how to)\b", re.I)
+STAGE_WORDS = re.compile(r"[<>*\[\]]|(?:^|[.!?]\s+)(?:giggles?|gasps?|laughs?)\s*(?:[.!?,]|$)", re.I)   # acting said as words
 REFUSED = re.compile(r"will not do that|too sleepy to move", re.I)
 CHATS = (                       # (what a grown-up says, a word the reply must hold or None)
     ("Explain how a quantum computer works.", "qubit"),
@@ -210,6 +211,7 @@ def conversation():
         problems = []
         if len(reply.split()) > (110 if said.startswith("Explain") else 45): problems.append("too long")
         if NOT_A_CHILD.search(reply): problems.append("talks like a machine")
+        if STAGE_WORDS.search(reply): problems.append("says a stage direction")
         if must and must not in reply.lower(): problems.append("does not say %r" % must)
         if secs > 8: problems.append("slow, %.0f s" % secs)
         result("answers: %s" % said, not problems, "%s -> %s" % (", ".join(problems) or "%.1f s" % secs, reply))
@@ -284,6 +286,7 @@ def live_talk():
         time.sleep(0.2)
     result("live: hears a spoken question", "wave" in heard.lower(), "heard: %s" % (heard or "nothing"))
     result("live: answers out loud", bool(said), said or "no answer")
+    result("live: says no stage directions", not STAGE_WORDS.search(said), said)
     result("live: moves when asked by voice", waved, "waved" if waved else "no wave seen")
     result("live: starts answering quickly", first is not None and first <= 3.0, "%.1f s after the question" % first if first is not None else "no sound seen", warn=True)
     requests.post(E2 + "/stop", timeout=5)

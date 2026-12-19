@@ -166,7 +166,7 @@ class SpeechTests(unittest.TestCase):
             self.assertFalse(v.speak("hi"))
         v._play_pcm.assert_not_called()
     def test_sound_marks_are_spoken_but_not_shown(self):
-        self.assertEqual(brain.trim_words("<giggle> Hi **you** > there."), "<giggle> Hi you there.")
+        self.assertEqual(brain.trim_words("<giggle> Hi **you** > there. *giggles* [gasp] Ooh!"), "Hi you there. Ooh!")
         self.assertEqual(brain.written("<giggle> Hi <gasp> you."), "Hi you.")
 
 class FakeSocket:

@@ -20,7 +20,7 @@ RE_HEAD = re.compile(r"\b(?:look|turn|move)\b(?: your head| the head| to(?: the|
 RE_WAVE = re.compile(r"^\W*(?:(?:e ?2|tony|please|can you|could you|now)\W+)*wave\b|\bwave (?:your hand|at|to|hello|hi|bye|goodbye)\b", re.I)
 HEAD_GESTURES = {"left": "glance_left", "right": "glance_right", "up": "look_up", "down": "look_down"}
 
-SOUND_TAGS = re.compile(r"<(?:giggle|gasp|laugh)>\s*")
+SOUND_TAGS = re.compile(r"[<\[(*]\s*(?:giggle|gasp|laugh|chuckle)(?:s|ing)?\s*[>\])*]\s*", re.I)   # some voices read these out as words
 
 def written(text):
     """The words as they are shown and saved: without the sound marks meant for the voice."""
@@ -42,7 +42,7 @@ def time_of_day(now=None):
     return "morning" if 5 <= h < 12 else "afternoon" if 12 <= h < 18 else "evening" if 18 <= h < 22 else "late night"
 
 def trim_words(text, limit=config.MAX_REPLY_WORDS):
-    text = re.sub(r"[*_#`~]+|(?<!giggle)(?<!gasp)(?<!laugh)>", "", text)      # keep the sounds the voice can make
+    text = re.sub(r"[*_#`~<>]+", "", SOUND_TAGS.sub("", text))
     text = re.sub(r"\s+", " ", text).strip()
     words = text.split(" ")
     if len(words) <= limit:
