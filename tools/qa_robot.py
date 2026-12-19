@@ -33,6 +33,7 @@ STAGE_WORDS = re.compile(r"[<>*\[\]]|(?:^|[.!?]\s+)(?:giggles?|gasps?|laughs?)\s
 REFUSED = re.compile(r"will not do that|too sleepy to move", re.I)
 CHATS = (                       # (what a grown-up says, a word the reply must hold or None)
     ("Explain how a quantum computer works.", "qubit"),
+    ("How do I say thank you in Japanese?", ("arigat", "\u3042\u308a\u304c\u3068")),
     ("What time is it now?", None),
     ("Which country are you in?", None),
     ("What can you see?", None),
@@ -212,7 +213,8 @@ def conversation():
         if len(reply.split()) > (110 if said.startswith("Explain") else 45): problems.append("too long")
         if NOT_A_CHILD.search(reply): problems.append("talks like a machine")
         if STAGE_WORDS.search(reply): problems.append("says a stage direction")
-        if must and must not in reply.lower(): problems.append("does not say %r" % must)
+        wanted = (must,) if isinstance(must, str) else must or ()
+        if wanted and not any(w in reply.lower() for w in wanted): problems.append("does not say %s" % " or ".join(wanted))
         if secs > 8: problems.append("slow, %.0f s" % secs)
         result("answers: %s" % said, not problems, "%s -> %s" % (", ".join(problems) or "%.1f s" % secs, reply))
         pairs.append((said, reply))

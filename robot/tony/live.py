@@ -10,7 +10,7 @@ import subprocess
 import threading
 import time
 from . import config, gemini
-from .brain import written
+from .brain import STOCK_REFUSAL, written
 
 _STR = lambda *values: dict({"type": "STRING"}, **({"enum": list(values)} if values else {}))
 MOVES = {"wave": ["wave"], "look_left": ["glance_left"], "look_right": ["glance_right"], "look_up": ["look_up"],
@@ -123,6 +123,8 @@ class Live:
         self.done = threading.Event()
         self.send_lock = threading.Lock()
         self.heard, self.said = "", ""
+        self.asked = ""                  # what was heard this turn, already written down
+        self.restarts = 0
         self.lines = []                  # (who, text) of this conversation, for the memory of it
         self.moving = False              # this turn has its own movement, so no talking movement on top
         self.dropping = False            # he was cut off: ignore the rest of that answer
@@ -197,6 +199,9 @@ class Live:
         """One message from Gemini. Returns False when the conversation is over."""
         if "goAway" in message:
             return False
+        answer = message.get("serverContent", {})
+        if "toolCall" in message or "modelTurn" in answer or "outputTranscription" in answer:
+            self._show_heard()                  # as he starts to answer, so the app shows it while he talks
         for call in message.get("toolCall", {}).get("functionCalls", []):
             result = self.call_tool(call.get("name"), call.get("args") or {})
             self.send({"toolResponse": {"functionResponses": [{"id": call.get("id"), "name": call.get("name"), "response": {"output": result}}]}})
@@ -212,6 +217,8 @@ class Live:
                 self.tony.emergency_stop("said stop")
                 return False
         self.said += content.get("outputTranscription", {}).get("text", "")
+        if STOCK_REFUSAL.search(self.said):
+            return self._start_again()
         for part in content.get("modelTurn", {}).get("parts", []):
             data = part.get("inlineData", {}).get("data")
             if data and not self.dropping and not self.tony.voice.muted:
@@ -231,15 +238,45 @@ class Live:
                 return False
         return True
 
-    def _finish_turn(self):
-        """Write down what was heard and said, and act on the few things that are not left to Gemini."""
-        heard, said = self.heard.strip(), written(self.said.strip())
-        self.heard, self.said, self.moving = "", "", False
+    def _show_heard(self):
+        heard, self.heard = self.heard.strip(), ""
         if heard:
+            self.asked = (self.asked + " " + heard).strip()
             self.tony.last_heard = heard
             self.tony.event("heard", heard)
             self.lines.append(("grown-up", heard))
-            self.tony.local_command(heard)
+
+    def _start_again(self):
+        """A stock refusal: cut it off, open a fresh session and ask the same thing again. Not for ever."""
+        self.player.stop()
+        self.said, asked = "", self.asked
+        self.restarts += 1
+        self.tony.event("listen", "Gemini would not answer, so I started the conversation again.")
+        if self.restarts > 2:
+            return False
+        so_far = "".join("\n%s: %s" % line for line in self.lines[-6:])
+        ws = self.open_ws()
+        ws.send(json.dumps(setup_message(self.tony.brain.system_prompt() + ("\nThis conversation so far:" + so_far if so_far else ""))))
+        if "setupComplete" not in json.loads(ws.recv(timeout=8)):
+            raise RuntimeError("no setupComplete")
+        with self.send_lock:
+            old, self.ws = self.ws, ws
+        try:
+            old.close()
+        except Exception:
+            pass
+        if asked:
+            self.send({"realtimeInput": {"text": asked}})
+        self.last_activity = self.clock()
+        return True
+
+    def _finish_turn(self):
+        """Write down what was said, and act on the few things that are not left to Gemini."""
+        self._show_heard()
+        asked, said = self.asked, written(self.said.strip())
+        self.asked, self.said, self.moving = "", "", False
+        if asked:
+            self.tony.local_command(asked)
         if said:
             self.tony.last_said = said
             self.tony.event("said", "(muted) " + said if self.tony.voice.muted else said)

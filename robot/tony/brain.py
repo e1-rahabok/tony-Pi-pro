@@ -28,6 +28,12 @@ def written(text):
 
 RE_STEP = re.compile(r"^\W*(?:(?:e ?2|tony|please|can you|could you|now)\W+)*(?:walk(?!\s+(?:me|us|through)\b)|come (?:over )?here|come to me|step (?:forward|back))\b|\b(?:take (?:a |one )?(?:little |small |baby )?step|move your (?:feet|foot|legs?))\b", re.I)
 
+# A question about words, not an order: "how do you say be quiet in Japanese?" must not make him quiet.
+RE_TRANSLATE = re.compile(r"\b(translate|how (?:do|would|can) (?:you|i|we) say|how to say|what does .{1,60} mean|in (?:japanese|chinese|mandarin|cantonese|hokkien|malay|indonesian|bahasa|tamil|hindi|thai|vietnamese|korean|french|german|spanish|italian|portuguese|dutch|russian|arabic))\b", re.I)
+
+# Gemini's stock way out. It does not fit him, and once said it tends to be repeated for the rest of the conversation.
+STOCK_REFUSAL = re.compile(r"\b(?:i(?:['\u2019]m| am) (?:just |only )?an? (?:large )?language model|as an? (?:ai )?language model)\b", re.I)
+
 def movement(text):
     """The moves a spoken request asks for, or None. "Move your head left and right" gives two glances."""
     if RE_STEP.search(text):
@@ -88,6 +94,8 @@ class Brain:
         t = text.strip()
         if RE_STOP.match(t):
             return "stop", None
+        if RE_TRANSLATE.search(t):
+            return "chat", None
         if RE_CHARGED.search(t) and not re.search(r"\b(not|n't|never|when|if|should)\b", t, re.I):
             return "charged", None
         if RE_TALK.search(t):
@@ -129,6 +137,10 @@ class Brain:
         self.history.append(("user", text))
         self.history = self.history[-8:]
         out = gemini.chat(self.system_prompt(now), self.history, image_jpeg=image_jpeg, max_tokens=800, search=True)
+        if STOCK_REFUSAL.search(out):                  # once more, without the talk that led to it
+            out = gemini.chat(self.system_prompt(now), self.history[-1:], image_jpeg=image_jpeg, max_tokens=800, search=True)
+            if STOCK_REFUSAL.search(out):
+                out = "Uh oh, my head got muddled. Say that again?"
         out = trim_words(out)
         if out:
             self.history.append(("model", out))

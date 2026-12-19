@@ -22,6 +22,14 @@ Priority is low, medium or high.
 | R1 | **Measure the awake battery weights.** | Low | Needs one test with the robot, about 25 minutes (see below). Until then the estimate stays as it is. Movement while he talks may make it run a little high. |
 | R6 | **A sharper camera.** | Medium | Turn the lens to focus if it can turn, or replace the camera. |
 | R7 | **Turn his head further.** | Low | One line in the factory motion file on the robot (`robot-patches/tony-motion.py.txt`). |
+| R9 | **Timers and reminders.** "Remind me to call Ben at 3." | High | He waves and tells you when it is time. |
+| R10 | **Lists and quick notes.** "Add milk to my list." | High | He reads them back, and the app shows them. |
+| R11 | **Details on your phone.** "Send me that." | Medium | He says it briefly and puts the full answer, with links, in the app. |
+| R12 | **Talk helper.** Your notes pasted in the app. | High | He introduces you, answers the audience from the notes and warns you before your time ends. |
+| R13 | **Your calendar.** "What is my next meeting?" | Medium | Needs you to sign in to the calendar. |
+| R14 | **Morning briefing.** Weather, your reminders, news you care about. | Low | After R9 and R10. |
+| R15 | **Teacher.** Quizzes and stories for visitors. | Low | An instruction change. |
+| R16 | **Break buddy.** "Stretch with me!" every hour. | Low | A small addition. |
 
 ### R1: how to measure the awake weights
 

@@ -75,7 +75,7 @@ def chat(system_prompt, turns, image_jpeg=None, max_tokens=200, search=False):
 
 def transcribe(wav_bytes):
     body = {"contents": [{"parts": [
-        {"text": "Transcribe this audio exactly in English. Reply with only the words spoken. "
+        {"text": "Transcribe this audio exactly, in the language spoken (usually English). Reply with only the words spoken. "
                  "If there is no clear speech, reply with exactly: <noise>"},
         {"inline_data": {"mime_type": "audio/wav", "data": base64.b64encode(wav_bytes).decode()}}]}]}
     t = _text_of(generate(config.TEXT_MODEL, body))

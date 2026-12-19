@@ -210,6 +210,25 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.played, [b"\x01\x00"])
         self.assertEqual(c.lines, [("grown-up", "hello"), ("E2", "Hiya!")])
         self.assertIn(("heard", "hello"), self.log()); self.assertIn(("said", "Hiya!"), self.log())
+    def test_the_words_heard_are_written_when_he_starts_to_answer(self):
+        c = live.Live(self.t, open_ws=None); c.player = mock.Mock(busy=False)
+        c.handle(content(inputTranscription={"text": "what time is it"}))
+        self.assertNotIn(("heard", "what time is it"), self.log())
+        c.handle(content(outputTranscription={"text": "It is"}))                      # not finished yet
+        self.assertIn(("heard", "what time is it"), self.log())
+    def test_a_stock_refusal_starts_a_fresh_conversation_and_asks_again(self):
+        fresh = FakeSocket([{"setupComplete": {}}, content(outputTranscription={"text": "Hi there!"}), content(turnComplete=True)])
+        first = FakeSocket([{"setupComplete": {}}, content(inputTranscription={"text": "can you wave"}),
+                            content(outputTranscription={"text": "I'm just a language model and can't help with that."})])
+        sockets = [first, fresh]
+        conversation = live.Live(self.t, open_ws=lambda: sockets.pop(0))
+        self.assertTrue(conversation.run())
+        self.assertTrue(first.closed); self.assertIn({"realtimeInput": {"text": "can you wave"}}, fresh.sent)
+        self.assertEqual(conversation.lines, [("grown-up", "can you wave"), ("E2", "Hi there!")])
+    def test_a_typed_message_gets_a_second_try_without_the_history(self):
+        answers = ["I am only a language model.", "Ooh, hello!"]
+        with mock.patch.object(gemini, "chat", side_effect=lambda *a, **k: answers.pop(0)):
+            self.assertEqual(brain.Brain(None, "x").reply("hi"), "Ooh, hello!")
     def test_a_movement_asked_for_is_done_and_answered(self):
         self.run_live({"toolCall": {"functionCalls": [{"id": "1", "name": "move", "args": {"what": "wave"}}]}})
         time.sleep(0.2); self.t.motion.wave.assert_called_once()
@@ -540,6 +559,14 @@ class KnowingTests(unittest.TestCase):
         with mock.patch.object(gemini, "generate", return_value={"candidates": []}) as generate:
             gemini.chat("x", [("user", "hi")], search=True); self.assertIn("tools", generate.call_args[0][1])
             gemini.chat("x", [("user", "hi")]); self.assertNotIn("tools", generate.call_args[0][1])
+
+
+class TranslatorTests(unittest.TestCase):
+    def test_asking_about_words_is_not_an_order(self):
+        kinds = brain.Brain(None, "x")
+        for said in ("How do you say be quiet in Japanese?", "Translate take a photo into Malay", "What does look left mean in French?", "Say goodbye in Mandarin"):
+            self.assertEqual(kinds.classify(said)[0], "chat", said)
+        self.assertEqual(kinds.classify("Be quiet")[0], "quiet"); self.assertEqual(kinds.classify("Look left")[0], "move")
 
 
 class SpeechLimitTests(unittest.TestCase):
