@@ -76,23 +76,50 @@ def transcribe(wav_bytes):
     t = _text_of(generate(config.TEXT_MODEL, body))
     return "" if (not t or "<noise>" in t.lower()) else t
 
+def _shape(pcm):
+    """Raise the pitch and set the loudness of a piece of 16-bit mono sound."""
+    if config.TTS_GAIN == 1.0 and config.TTS_PITCH == 1.0:
+        return pcm
+    import numpy as np
+    a = np.frombuffer(pcm, dtype=np.int16).astype("float32")
+    if config.TTS_PITCH != 1.0 and len(a) > 1:
+        a = np.interp(np.arange(0, len(a) - 1, config.TTS_PITCH), np.arange(len(a)), a)
+    return np.clip(a * config.TTS_GAIN, -32768, 32767).astype("int16").tobytes()
+
 def synthesize(text):
-    """Returns 16-bit mono PCM at 24 kHz, already scaled by the gain."""
-    body = {"contents": [{"parts": [{"text": text}]}],
+    """Yields 16-bit mono PCM at 24 kHz, piece by piece as Gemini makes it, so E2 can start talking before the end."""
+    body = {"contents": [{"role": "user", "parts": [{"text": text, "speech_metadata": {"style": config.TTS_STYLE}}]}],
             "generationConfig": {"responseModalities": ["AUDIO"],
-                                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": config.TTS_VOICE}}}}}
-    data = generate(config.TTS_MODEL, body, timeout=60)
-    parts = (data.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
-    for p in parts:
-        inline = p.get("inlineData") or p.get("inline_data")
-        if inline and inline.get("data"):
-            pcm = base64.b64decode(inline["data"])
-            if config.TTS_GAIN != 1.0:
-                import numpy as np
-                a = (np.frombuffer(pcm, dtype=np.int16).astype("float32") * config.TTS_GAIN)
-                pcm = np.clip(a, -32768, 32767).astype("int16").tobytes()
-            return pcm
-    raise GeminiError("the speech model returned no audio")
+                                 "speechConfig": {"voiceConfig": {"voice": config.TTS_VOICE}},
+                                 "responseFormat": {"audio": {"mimeType": "AUDIO_L16", "sampleRate": config.TTS_RATE}}}}
+    STATS.calls += 1
+    got, spare = False, b""
+    try:
+        with requests.post(config.GEMINI_STREAM_URL.format(model=config.TTS_MODEL), json=body, stream=True, timeout=60,
+                           headers={"x-goog-api-key": _key(), "Content-Type": "application/json"}) as r:
+            if r.status_code != 200:
+                STATS.quota_blocked = r.status_code == 429
+                _fail("HTTP %d" % r.status_code)
+                raise GeminiError("HTTP %d" % r.status_code)
+            STATS.quota_blocked = False
+            for line in r.iter_lines(chunk_size=4096):
+                if not line.startswith(b"data:"):
+                    continue
+                for p in (json.loads(line[5:]).get("candidates") or [{}])[0].get("content", {}).get("parts", []):
+                    inline = p.get("inlineData") or p.get("inline_data")
+                    if inline and inline.get("data"):
+                        pcm = spare + base64.b64decode(inline["data"])
+                        even = len(pcm) - len(pcm) % 2                   # a sample is two bytes: keep a half one for the next piece
+                        pcm, spare = pcm[:even], pcm[even:]
+                        if pcm:
+                            got = True
+                            yield _shape(pcm)
+    except (requests.RequestException, ValueError) as e:
+        _fail("network: %s" % e)
+        raise GeminiError("network problem: %s" % e)
+    if not got:
+        _fail("no audio")
+        raise GeminiError("the speech model returned no audio")
 
 def wav_bytes(pcm_int16_bytes, rate):
     buf = io.BytesIO()

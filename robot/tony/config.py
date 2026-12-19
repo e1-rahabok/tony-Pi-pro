@@ -8,11 +8,14 @@ STATUS_PORT = int(os.environ.get("TONY_STATUS_PORT", "9040"))
 
 # Gemini
 TEXT_MODEL = os.environ.get("TONY_TEXT_MODEL", "gemini-3.5-flash-lite")   # language, vision and speech recognition
-TTS_MODEL = os.environ.get("TONY_TTS_MODEL", "gemini-3.1-flash-tts-preview")
-TTS_VOICE = os.environ.get("TONY_TTS_VOICE", "Kore")
+TTS_MODEL = os.environ.get("TONY_TTS_MODEL", "gemini-3.8-flash-lite-tts")
+TTS_VOICE = os.environ.get("TONY_TTS_VOICE", "Leda")                       # Google's "youthful" voice. Google refuses to design a child's voice.
+TTS_STYLE = os.environ.get("TONY_TTS_STYLE", "a very happy three-year-old talking to a grown-up: excited, sing-song, a bit breathy, not too fast")
+TTS_PITCH = float(os.environ.get("TONY_TTS_PITCH", "1.1"))                 # above 1 is higher and a little faster; 1 leaves the voice alone
 TTS_GAIN = float(os.environ.get("GEMINI_TTS_GAIN", "0.275"))              # was 0.25; owner asked for about 10 % louder on 2026-12-16
 TTS_RATE = 24000
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_STREAM_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
 
 # Listening (same defaults as the vendor-side adapter that already works)
 ASR_THRESHOLD = float(os.environ.get("ASR_SILENCE_THRESHOLD", "0.02"))
@@ -40,11 +43,13 @@ MAX_REPLY_WORDS = 45                 # short answers are faster, cheaper and fit
 FOLLOW_UP_SECONDS = 8.0              # keep listening this long after a reply
 
 # Movement: in place only. Real limits are enforced again on the robot (robot-patches/tony-motion.py.txt).
-FIDGET_MIN_SECONDS = 20
-FIDGET_MAX_SECONDS = 60
-ARMS_ENABLED = os.environ.get("TONY_ARMS", "0") == "1"   # off until the owner has watched the head moves and approved arms
-LEGS_ENABLED = os.environ.get("TONY_LEGS", "0") == "1"   # off until calibrated against the IMU
+FIDGET_MIN_SECONDS = 10
+FIDGET_MAX_SECONDS = 25
+TALK_MAX_SECONDS = 30.0           # movement while speaking ends after this long, whatever the voice is doing
+ARMS_ENABLED = os.environ.get("TONY_ARMS", "1") != "0"
+LEGS_ENABLED = os.environ.get("TONY_LEGS", "1") != "0"   # a small side-to-side sway only
 TILT_ABORT_FRACTION = 0.20           # leave and stay still if gravity direction shifts more than this
+TILT_PAUSE_SECONDS = 30.0            # how long he stays still after that (being picked up counts too)
 
 # People: Tony only remembers the people listed here (owner's decision P4).
 MAY_REMEMBER = [n.strip() for n in os.environ.get("TONY_MAY_REMEMBER", "Iwan Rahabok").split(",") if n.strip()]

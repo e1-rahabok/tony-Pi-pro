@@ -22,7 +22,7 @@ flowchart TB
 |---|---|
 | Understand speech | `gemini-3.5-flash-lite` (audio in) |
 | Look at the camera and think | `gemini-3.5-flash-lite` |
-| Speak the answer | `gemini-3.1-flash-tts-preview`, voice "Kore" |
+| Speak the answer | `gemini-3.8-flash-lite-tts`, voice "Leda" |
 
 A **model** is one version of the AI. Model names change. If a model stops working, do this:
 

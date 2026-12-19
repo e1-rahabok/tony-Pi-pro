@@ -8,7 +8,7 @@ English mode runs entirely on Google Gemini. No OpenAI service is used. This doc
 |---|---|
 | Language model and vision (image understanding) | `gemini-3.5-flash-lite` |
 | Speech recognition (microphone to text) | `gemini-3.5-flash-lite`, audio input |
-| Speech output (text to voice) | `gemini-3.1-flash-tts-preview`, voice Kore |
+| Speech output (text to voice) | E2: `gemini-3.8-flash-lite-tts`, voice Leda. The factory chat keeps its own setting |
 
 `gemini-2.5-flash` is no longer available to new keys. Use the models above.
 

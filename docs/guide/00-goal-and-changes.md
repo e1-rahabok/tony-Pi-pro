@@ -42,10 +42,10 @@ We did **not** write the robot's software from nothing. The factory software (th
 | **Gemini instead of OpenAI** | The factory chat used OpenAI (another AI company). We changed it to use Google Gemini (Google's AI service). Gemini does the listening, seeing, thinking and speaking. | You pay for and manage one account. Gemini can look at a camera picture and answer. |
 | **E2's own program** (`tony.service`) | A program in Python (a programming language). It starts at power-on. It decides when to speak, move, sleep and shut down. | We can change E2 without touching the factory software. |
 | **Gets up by itself** | A tilt sensor tells E2 if he is lying on his front or back. Then he runs the factory "stand up" move. | A robot that falls over should not wait for a person. He tries at most 3 times in 10 minutes. |
-| **Looks around, then says hello** | He looks left, right and ahead. He takes a picture each time. Then he says one short, funny sentence about what he saw. | Like a person waking up and taking in the room. |
-| **Break dance at wake-up** | He makes fast moves with arms and legs together. Then he goes down to the floor and up again. The moves are cut from the robot's own action files. It happens while he says hello. It takes about 22 seconds. | He should wake up happy and show what he can do. |
+| **Looks around, then says hello** | He looks left, right and up. He takes a picture each time. He waves. Then he says one short hello, different each time. | Like a person waking up and taking in the room. |
+| **Moves as he talks** | His head, arms and legs move a little while he speaks. He does not walk. A break dance at wake-up can be switched on. | A child does not stand still. |
 | **Dance button** | The factory's four music dances and a few short moves. You start them from the app. They run one at a time, and you can press Stop. | A class can see him dance without voice commands. |
-| **Personality** | A "character sheet" (a text of instructions) tells Gemini: be a happy three-year-old with grown-up knowledge, tell clever jokes, answer the question first. | It makes him nice to be with. |
+| **Personality and voice** | A "character sheet" (a text of instructions) tells Gemini to be a three-year-old. The voice is a youthful one, told to talk like a small child. | It makes him nice to be with. |
 | **Conversation that stays open** | A wake word is a phrase that wakes him. After the wake word, he listens for 30 seconds. You can ask again with no wake word. | Saying "Hello Hiwonder" every time is tiring. |
 | **Better listening** | The level that starts a recording follows the room's noise. A short pause does not cut you off. E2 makes quiet speech louder before sending it. | The first version missed words in a noisy room. |
 | **Remembers people** | A small database (an organised store of data) keeps notes. A face-recognition model (a program that knows faces) can learn faces you allow. | He should know who he is talking to. |
@@ -138,8 +138,8 @@ The last step cannot be proved. A robot that is off cannot say "I am off". So we
 
 ## What we did **not** do
 
-- E2's own arm moves are off. The head moves have run on the real robot. The wake-up break dance has run on the real robot, on a wood floor, with a person watching.
-- Live voice with no pauses (streaming) is not built. A reply takes about 5 to 7 seconds.
+- E2 does not walk or step. The head, arm and leg moves have run on the real robot, on the floor, with a person near.
+- Live two-way voice (you can interrupt him) is not built. He waits for you to finish before he answers.
 - A second wake word of our own ("Hi E2") does not work. The voice module (the robot's listening part) only knows "Hello Hiwonder".
 - Wi-Fi for a new place (hotel, office) is built ([chapter 13](13-venue-wifi.md)). It has saved networks in an order and a Wi-Fi screen in the app. It has a watchdog (a program that checks for problems) on the robot. The seeking, the repair and the phone-hotspot join have not been tested on a real failure.
 

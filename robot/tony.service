@@ -13,8 +13,8 @@ Environment=XDG_RUNTIME_DIR=/run/user/1000
 Environment=TONY_DATA=/home/pi/tony_data
 # Files E2 writes (chat history, the photo token, recordings) are readable by the pi user only.
 UMask=0077
-# The break dance at wake-up: fast moves, then down to the floor and up again. 1 = on, 0 = off.
-Environment=TONY_DANCE=1
+# The break dance at wake-up (down to the floor and up again). 1 = on, 0 = off.
+Environment=TONY_DANCE=0
 ExecStartPre=/bin/sleep 20
 ExecStart=/usr/bin/python3 -m tony
 Restart=on-failure

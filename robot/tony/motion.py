@@ -10,17 +10,42 @@ from . import choreography, config
 # Small gestures, as deltas from the stand pose (bus servo ids: right arm 6-8, left arm 14-16; legs 1-5 and 9-13).
 # Mirrored pairs (6/14, 7/15, 8/16) take opposite deltas so both arms do the same thing.
 GESTURES = {
-    "glance_left":  {"head": {"yaw": 130}},
-    "glance_right": {"head": {"yaw": -130}},
-    "look_up":      {"head": {"pitch": -70}},
-    "look_down":    {"head": {"pitch": 70}},
-    "tilt_curious": {"head": {"yaw": 60, "pitch": -40}},
+    "glance_left":  {"head": {"yaw": 250, "pitch": 100}},    # he is short: he looks up as he looks round
+    "glance_right": {"head": {"yaw": -250, "pitch": 100}},
+    "look_up":      {"head": {"pitch": 150}},
+    "look_down":    {"head": {"pitch": -150}},
+    "tilt_curious": {"head": {"yaw": 140, "pitch": 120}},
     "arm_swing":    {"arms": {"6": 55, "14": -55}},
     "arm_swing_2":  {"arms": {"6": -55, "14": 55}},
     "shrug":        {"arms": {"7": -45, "15": 45}},
     "elbow_flick":  {"arms": {"8": 50, "16": -50}},
     "right_hand_up": {"arms": {"7": -90, "8": 60}},
 }
+# Poses for moving while he talks: (head pitch (positive is up), head yaw (positive is his left), arm deltas, side to sway). Arms not named go back to the stand pose.
+# Servos 7 and 15 only ever move outwards (7 negative, 15 positive), so a hand never presses into the body.
+TALK_POSES = (
+    (130, 0, {"7": -60, "15": 60}, 0),                      # both hands out
+    (90, 180, {"8": 70, "16": -70}, 1),                    # elbows up, head to one side
+    (140, -180, {"6": 60, "14": -60}, -1),
+    (60, 100, {"6": -60, "14": 60}, 1),
+    (150, -90, {"7": -110, "8": 80}, -1),                   # one hand up
+    (150, 90, {"15": 110, "16": -80}, 1),                   # the other hand up
+    (20, 0, {}, 0),                                          # a little nod
+)
+WAVE_POSES = tuple((150, 0, {"7": -130, "8": e}, 0) for e in (90, 30, 90, 30, 90))
+ARM_IDS, SWAY_IDS = ("6", "7", "8", "14", "15", "16"), ("1", "5", "9", "13")
+SWAY = 10
+
+
+def frame(pose, ms):
+    """A whole TonyPose request: every arm servo and sway servo is named, so nothing is left behind by the pose before."""
+    pitch, yaw, arms, sway = pose
+    spec = {"head": {"pitch": pitch, "yaw": yaw}, "ms": ms}
+    if config.ARMS_ENABLED:
+        spec["arms"] = {i: arms.get(i, 0) for i in ARM_IDS}
+    if config.LEGS_ENABLED:
+        spec["legs"] = {i: sway * SWAY for i in SWAY_IDS}
+    return spec
 # While a full-body action runs, the head sways (head servos are separate from the action files).
 LEG_GESTURES = {   # only used when config.LEGS_ENABLED (calibrated against the IMU first)
     "weight_shift_left":  {"legs": {"1": 10, "5": 10, "9": 10, "13": 10}},
@@ -150,6 +175,10 @@ class Motion:
         dev = sum((v[i] - b[i]) ** 2 for i in range(3)) ** 0.5 / mag
         return dev <= config.TILT_ABORT_FRACTION
 
+    def _hold_still(self):
+        self.disabled_until = time.time() + config.TILT_PAUSE_SECONDS
+        print("[motion] he leaned or was picked up while moving: holding still for %d s" % config.TILT_PAUSE_SECONDS, flush=True)
+
     def neutral(self, ms=800):
         """Back to the stand pose. Body servos are only commanded if Tony moved them: their real positions are not
         known here, so a head-only session never sends them anywhere."""
@@ -204,9 +233,47 @@ class Motion:
         time.sleep(0.8)
         self.last_gesture = name
         if not ok:
-            self.disabled_until = time.time() + 120
+            self._hold_still()
             return False
         return True
+
+    def sequence(self, poses, stop=None, ms=550, hold=0.15, loop=False):
+        """Poses one after another, then the stand pose. With loop=True they repeat until `stop` is set (speech is over), but
+        never for more than TALK_MAX_SECONDS. A tilt or emergency_stop ends it. Returns False if it could not move."""
+        stop = stop or threading.Event()
+        if time.time() < self.disabled_until or self.posture() not in ("upright", "other"):
+            return False
+        end, moved, poses = time.monotonic() + config.TALK_MAX_SECONDS, False, list(poses)
+        try:
+            while True:
+                for pose in poses:
+                    spec = frame(pose, ms)
+                    with self.lock:
+                        if stop.is_set() or time.time() < self.disabled_until or time.monotonic() > end:
+                            return moved
+                        if "arms" in spec or "legs" in spec:
+                            self.body_moved = True
+                        self._rpc("TonyPose", spec)
+                    moved = True
+                    stop.wait(ms / 1000.0 + hold)
+                    if not self.tilt_ok():
+                        self._hold_still()
+                        return False
+                if not loop:
+                    return moved
+        finally:
+            if moved:
+                self.neutral(600)
+
+    def talk(self, stop):
+        """Hands, head and a little sway for as long as he is speaking."""
+        self.last_gesture = "talking"
+        poses = random.sample(TALK_POSES, len(TALK_POSES))
+        return self.sequence(poses, stop, loop=True)
+
+    def wave(self):
+        self.last_gesture = "wave"
+        return self.sequence(WAVE_POSES, ms=300, hold=0.05)
 
     def fidget(self):
         names = [n for n, g in GESTURES.items() if config.ARMS_ENABLED or "arms" not in g]
@@ -215,8 +282,8 @@ class Motion:
         return self.do(name)
 
     def look_around(self, during=None):
-        """Wake-up: head only, left then right then centre. `during` is called while the head is turned each way."""
-        for g in ("glance_left", "glance_right"):
+        """Wake-up: left, right, then up at whoever is there. `during` is called while the head is turned each way."""
+        for g in ("glance_left", "glance_right", "look_up"):
             self.do(g, hold=0.5, ms=900, during=during)
 
     def happy_dance(self, battery_percent=None):

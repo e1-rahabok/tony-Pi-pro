@@ -41,7 +41,7 @@ stateDiagram-v2
     starting --> getting_up: lies down
     starting --> greeting: standing
     getting_up --> greeting
-    greeting: greeting (looks, dances, speaks)
+    greeting: greeting (looks, waves, speaks)
     greeting --> waiting
     waiting --> listening: wake word
     listening --> thinking
@@ -56,8 +56,8 @@ stateDiagram-v2
 
 1. **Starts alone.** `tony.service` starts at boot.
 2. **Gets up.** E2 reads the tilt sensor. If the robot lies on its front or back, it runs the factory get-up action for that side. It tries at most 3 times in 10 minutes, and only when the robot lies still. It never tries while you carry the robot.
-3. **Looks around.** It turns its head left, right and ahead and takes a picture each time.
-4. **Greets.** At the same time it does a break dance and speaks: fast moves with arms and legs together, then down to the floor and up again, about 22 seconds. E2 cuts the routine from the factory action files on the robot (`robot/tony/choreography.py`). It says one short line about what it saw. It greets you by name if it knows your face.
+3. **Looks around.** It turns its head left, right and up and takes a picture each time, then waves.
+4. **Greets.** It says one short hello about what it saw, its feelings or a question, different from its last few hellos, and moves as it speaks. It greets you by name if it knows your face. A break dance can be added with `TONY_DANCE=1` (`robot/tony/choreography.py`).
 5. **Waits and listens.** The voice module hears the wake word "Hello Hiwonder". E2 records what you say, sends it to Gemini, and speaks the answer. For 30 seconds after an answer you can speak again without the wake word.
 6. **Sleeps.** After 3 quiet minutes the camera goes off and the fidgets stop. The robot keeps standing. The wake word, a typed message or the app's Wake button wakes it.
 7. **Shuts down in steps.** See "Battery" below.
@@ -67,14 +67,17 @@ stateDiagram-v2
 ### Speaking
 
 - He speaks at wake-up, after the wake word, and when asked. He does not interrupt.
-- His character is a cheerful, cheeky three-year-old with the knowledge of a grown-up. He tells clever jokes, answers the question first, and never mocks people. The text is in [`robot/tony/character.txt`](../robot/tony/character.txt), so you can change it without changing code.
+- His character is a real three-year-old: tiny sentences, small words, simple jokes, and play-acting when asked. He knows grown-up things but says them as a child would. He never mocks people. The text is in [`robot/tony/character.txt`](../robot/tony/character.txt), so you can change it without changing code.
+- **His voice** is Gemini's youthful voice "Leda", told to speak like a three-year-old and raised a little in pitch (`TONY_TTS_VOICE`, `TONY_TTS_STYLE`, `TONY_TTS_PITCH`). Google refuses to design a child's voice from a description. He can giggle, gasp and laugh. The sound plays as it arrives, so he starts talking in about a second.
+- **His eyes** are always on: each spoken or typed message goes to Gemini with the current camera picture, so no special words are needed to make him look.
+- **Spoken commands** he acts on himself: stop, be quiet, you can talk, take a photo (or screenshot), look left, right, up or down, wave, remember, I am charged.
 - The word "stop" or "be quiet" ends a conversation. Mute silences the voice until you unmute.
 - Only the factory module's own wake word is possible. The module cannot learn a second one without different firmware.
 
 ### Moving
 
-- In place only. The head moves a little. Arms and legs stay off unless you switch them on.
-- Every movement is limited again inside the robot code, and a tilt stops it.
+- In place only, with no steps. While he speaks, his head, arms and a small side-to-side leg sway move with him. Between conversations he fidgets every 10 to 25 seconds. `TONY_ARMS=0` or `TONY_LEGS=0` turns a part off.
+- Every movement is limited again inside the robot code. A tilt, including being picked up, stops it for 30 seconds. Movement with speech also ends after 30 seconds at most.
 - **No action ever loops.** The repeat count is never `0`, because a looping action keeps going if the connection drops.
 - The wake-up dance goes down to the floor, so he needs clear, flat space. A fall stops it, and the floor part starts only if he is still on his feet.
 - **Dances you ask for** (the app's Dance button) are the factory's four dances with music and a few short moves. They swing the arms and legs widely, so give him clear space. E2 starts one only when he is idle, standing still and the battery is high enough. It runs once. While it runs he does not listen for the wake word, because of the music. Stop ends it, and so does a fall.
@@ -121,7 +124,7 @@ The pack can run flat or the switch can be flipped at any time. So:
 ### Privacy and accounts
 
 - E2 has its own Google account. It uploads photos with a token that can only add pictures. Your own account and library are never touched.
-- Faces are recognised on the robot. No photo is sent to Gemini to find out who someone is.
+- A camera picture goes to Gemini with each message. Faces are recognised on the robot, and no photo is sent to Gemini to find out who someone is.
 - No password, key or token is stored in this repository. The Gemini key lives only on the robot.
 
 ## The app

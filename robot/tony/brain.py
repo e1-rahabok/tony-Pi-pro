@@ -6,20 +6,37 @@ from . import config, gemini
 RE_STOP = re.compile(r"^\W*(stop|halt|freeze)\b", re.I)
 RE_QUIET = re.compile(r"\b(be quiet|quiet|mute|shush|hush)\b", re.I)
 RE_TALK = re.compile(r"\b(you can talk|talk again|unmute|speak again|you can speak)\b", re.I)
-RE_PHOTO = re.compile(r"\b(take (a )?(photo|picture|pic|selfie)|snap (a )?(photo|picture))\b", re.I)
+RE_PHOTO = re.compile(r"\b(take (a )?(photo|picture|pic|selfie|screen ?shot)|snap (a )?(photo|picture))\b", re.I)
 RE_REMEMBER = re.compile(r"\bremember (that )?(.+)", re.I)
 RE_NAME = re.compile(r"\b(?:my name is|i am|i'm|this is)\s+([A-Za-z][A-Za-z ]{1,30})", re.I)
 RE_ENROL = re.compile(r"\b(remember (my|this) face|learn my face)\b", re.I)
-RE_SEE = re.compile(r"\b(what (do|can) you see|look at|describe|what is (this|that)|who is (this|that)|can you see|what.s (this|that|in front))\b", re.I)
+RE_SEE = re.compile(r"\b(what (do|can) you see|what you (can )?see|look at|describe|what is (this|that)|who is (this|that)|can you see|what.s (this|that|in front))\b", re.I)
 RE_CHARGED = re.compile(r"\b(i(?:'ve| have| just)? (?:charged|plugged)(?: you| in)?|i'?m charged|i am charged|(?:the )?battery (?:is|was) (?:now )?(?:full|fully charged|charged)|you(?:'re| are) (?:now )?(?:fully )?charged|fully charged)\b", re.I)
 RE_BYE = re.compile(r"^\W*(thanks|thank you|that.s all|goodbye|bye)\b", re.I)
+
+RE_HEAD = re.compile(r"\b(?:look|turn|move)\b(?: your head| the head| to(?: the| your)?)*((?:(?:\s|,|and|then)+(?:left|right|up|down)\b)+)", re.I)
+RE_WAVE = re.compile(r"^\W*(?:(?:e ?2|tony|please|can you|could you|now)\W+)*wave\b|\bwave (?:your hand|at|to|hello|hi|bye|goodbye)\b", re.I)
+HEAD_GESTURES = {"left": "glance_left", "right": "glance_right", "up": "look_up", "down": "look_down"}
+
+SOUND_TAGS = re.compile(r"<(?:giggle|gasp|laugh)>\s*")
+
+def written(text):
+    """The words as they are shown and saved: without the sound marks meant for the voice."""
+    return SOUND_TAGS.sub("", text).strip()
+
+def movement(text):
+    """The gestures a spoken request asks for, or None. "Move your head left and right" gives two glances."""
+    m = RE_HEAD.search(text)
+    if m:
+        return [HEAD_GESTURES[w] for w in re.findall(r"left|right|up|down", m.group(1).lower())]
+    return ["wave"] if RE_WAVE.search(text) else None
 
 def time_of_day(now=None):
     h = (now or datetime.datetime.now()).hour
     return "morning" if 5 <= h < 12 else "afternoon" if 12 <= h < 18 else "evening" if 18 <= h < 22 else "late night"
 
 def trim_words(text, limit=config.MAX_REPLY_WORDS):
-    text = re.sub(r"[*_#`>~]+", "", text)
+    text = re.sub(r"[*_#`~]+|(?<!giggle)(?<!gasp)(?<!laugh)>", "", text)      # keep the sounds the voice can make
     text = re.sub(r"\s+", " ", text).strip()
     words = text.split(" ")
     if len(words) <= limit:
@@ -48,7 +65,7 @@ class Brain:
         self.history = []
 
     def classify(self, text):
-        """Returns (kind, payload). Kinds: stop, charged, quiet, talk, photo, remember, enrol, name, see, bye, chat."""
+        """Returns (kind, payload). Kinds: stop, charged, quiet, talk, photo, remember, enrol, name, move, see, bye, chat."""
         t = text.strip()
         if RE_STOP.match(t):
             return "stop", None
@@ -68,6 +85,8 @@ class Brain:
         m = RE_NAME.search(t)
         if m and len(m.group(1).split()) <= 3 and not re.search(r"\b(fine|good|ok|okay|tired|ready|here|back|sorry)\b", m.group(1), re.I):
             return "name", m.group(1).strip()
+        if movement(t):
+            return "move", movement(t)
         if RE_SEE.search(t):
             return "see", None
         if RE_BYE.match(t):

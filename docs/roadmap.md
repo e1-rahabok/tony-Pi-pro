@@ -7,6 +7,10 @@ This page lists what E2 does not do well yet, and what we plan to do about it. T
 | Limit | What it means | Plan |
 |---|---|---|
 | **The battery estimate is partly a guess.** | E2 counts each minute by what he is doing (see [design.md](design.md), Battery). Only the weight for "asleep" (0.25) comes from display readings. The weights for waiting (0.7), chatting (1.0) and moving (1.7) are guesses. The estimate can run a few points fast or slow. Your typed voltage corrects it each time. | Measure the awake weights (R1 below). |
+| **The camera picture is soft.** | E2 can misjudge what he sees. The camera has no focus setting in software, so focus is in the lens. | Adjust or replace the lens (R6). |
+| **You cannot interrupt him.** | E2 waits for you to stop talking, then answers. | Live voice (R2). |
+| **He forgets each conversation.** | A new conversation starts with nothing from the one before. | Memory across conversations (R3). |
+| **His head turns a short way.** | The limits in the factory motion file allow about 22 degrees sideways and 13 degrees up. | Raise the limits (R7). |
 | **A voltage reading is only good at rest.** | The pack's voltage drops while the motors work, so a reading taken during a dance is too low. The app's curve is for a resting pack. | Read the display while E2 is asleep or waiting. |
 
 ## Roadmap
@@ -15,7 +19,14 @@ Priority is low, medium or high.
 
 | # | Item | Priority | Notes |
 |---|---|---|---|
-| R1 | **Measure the awake battery weights.** | Low | Needs one test with the robot, about 25 minutes (see below). Until then the estimate stays as it is. |
+| R1 | **Measure the awake battery weights.** | Low | Needs one test with the robot, about 25 minutes (see below). Until then the estimate stays as it is. Movement while he talks may make it run a little high. |
+| R2 | **Live two-way voice** (Gemini Live), so you can interrupt him. | High | First test whether he hears himself. Keep today's way as the fallback. |
+| R3 | **Memory of you and of recent chats.** | Medium | |
+| R4 | **A presenting mode:** quieter, shorter, speaks only when asked. | Medium | |
+| R5 | **In the app:** edit his personality, pick his voice, see errors beside the chat. | Medium | |
+| R6 | **A sharper camera.** | Medium | Turn the lens to focus if it can turn, or replace the camera. |
+| R7 | **Turn his head further.** | Low | One line in the factory motion file on the robot (`robot-patches/tony-motion.py.txt`). |
+| R8 | **A wake word of our own** ("Hey E2"). | Low | The voice module only knows "Hello Hiwonder". |
 
 ### R1: how to measure the awake weights
 

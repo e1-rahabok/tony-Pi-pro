@@ -39,7 +39,7 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 
 ### What leaves the robot
 
-- **Speech and camera pictures go to Google** (Gemini) over HTTPS, to be understood. Read Google's terms for the API you use.
+- **Speech and camera pictures go to Google** (Gemini) over HTTPS, to be understood. A picture goes with every message you speak or type. Read Google's terms for the API you use.
 - **Photos you ask for go to E2's own Google Photos account.** The sign-in token can only add pictures. It cannot read the library.
 - We know of no other place our code sends data. We did not check what the factory software sends.
 

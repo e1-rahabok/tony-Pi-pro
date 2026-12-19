@@ -20,7 +20,7 @@ Software version: V2.0 (2026-5-30), MACHINE_TYPE=TonyPiPro
 
 **What I am doing**
 
-I turned my TonyPi Pro into a standalone AI companion. It gets up by itself at power-on, looks around, does a break dance and talks with Google Gemini. It needs no phone. I also wrote an Android dashboard app. It is open source, with a step-by-step guide for beginners: https://github.com/e1-rahabok/tony-Pi-pro (the guide is in docs/guide).
+I turned my TonyPi Pro into a standalone AI companion. It gets up by itself at power-on, looks around, waves and talks with Google Gemini. It needs no phone. I also wrote an Android dashboard app. It is open source, with a step-by-step guide for beginners: https://github.com/e1-rahabok/tony-Pi-pro (the guide is in docs/guide).
 
 **My request**
 

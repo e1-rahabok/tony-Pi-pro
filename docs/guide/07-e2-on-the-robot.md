@@ -105,8 +105,8 @@ You change what E2 does with **environment variables** in the service. A variabl
 | `TONY_SLEEP_AFTER_SECONDS` | `180` | Quiet time before sleep. |
 | `TONY_FOLLOWUP_SECONDS` | `30` | How long a conversation stays open for your next question. |
 | `TONY_AUTO_GETUP` | `1` | `0` means he does not get up by himself. |
-| `TONY_ARMS` | `0` | `1` allows arm gestures. **Test with the robot on its stand first.** |
-| `TONY_LEGS` | `0` | `1` allows leg movement. Leave it off. |
+| `TONY_ARMS` | `1` | `0` keeps his arms still. |
+| `TONY_LEGS` | `1` | `0` keeps his legs still. The leg move is a small sway, with no steps. |
 | `TONY_SHUTDOWN_ON_EMPTY` | `1` | `0` turns off the clean shutdown at 20 %. |
 | `TONY_DANCE` | `0` | `1` turns on the break dance at wake-up. In this dance he goes down to the floor. So he needs clear, flat space. |
 | `TONY_VENDOR_SERVICES` | `tonypi.service,joystick.service` | Factory services that E2 stops himself at shutdown (see [chapter 10](10-troubleshooting.md)). |
@@ -115,6 +115,7 @@ You change what E2 does with **environment variables** in the service. A variabl
 | `GEMINI_TTS_GAIN` | `0.275` | Voice loudness. Raise it to be louder. |
 | `ASR_SILENCE_DURATION` | `1.6` | A pause this long (in seconds) ends your turn to speak. |
 | `TONY_TEXT_MODEL`, `TONY_TTS_MODEL`, `TONY_TTS_VOICE` | see `config.py` | Which Gemini models and voice. |
+| `TONY_TTS_STYLE`, `TONY_TTS_PITCH` | a three-year-old, `1.1` | How the voice should sound, and how much higher to play it. |
 
 All settings are in `robot/tony/config.py`, with a comment for each.
 
@@ -135,7 +136,7 @@ Tap **Dance**, next to the message box. Then choose one. There are four dances w
 
 ## The break dance at wake-up
 
-At wake-up, E2 looks left, right and ahead. He takes a picture each time. Then, if the dance is on, he dances **while he speaks**, for about 22 seconds:
+This dance is **off** unless you set `TONY_DANCE=1`. When it is on, after looking around and waving, E2 dances **while he speaks**, for about 22 seconds:
 
 1. Fast parts with arms and legs together.
 2. Floor work: down on his back and up again.
@@ -174,7 +175,8 @@ The estimate is still a guess: 60 minutes from full to the 20 % line. Measure yo
 
 ## The rules E2 follows about moving
 
-- When he moves **by himself**, only the **head** moves, except in the wake-up dance. Dances you choose in the app move his arms and legs.
+- When he moves **by himself**, the moves are small: his head, his arms, and a slight sway of the legs. He does this while he talks and in short fidgets. Dances you choose in the app, and the wake-up dance if it is on, are much bigger.
+- If he leans or is picked up while moving, he holds still for 30 seconds.
 - He gets up **only** when the robot lies still. If you carry him, the tilt keeps changing, so he waits.
 - He tries to get up at most **3 times in 10 minutes**. Then he says so and waits for help.
 - He never runs a repeating action.

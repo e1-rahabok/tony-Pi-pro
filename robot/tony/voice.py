@@ -1,6 +1,7 @@
 """Listening and speaking. Wake word from the WonderEcho Pro module (vendor code imported, not copied), our own
 recording and Gemini calls for the rest."""
 import hashlib
+import itertools
 import os
 import subprocess
 import sys
@@ -16,6 +17,7 @@ class Voice:
         self._kws = None
         self.lock = threading.Lock()
         self.last_info = {}             # what the last listen() saw, for the log: result, loudest level, seconds spoken
+        self.on_play = lambda playing: None   # told when the sound of a sentence starts and ends, so the body can move with it
 
     # --- wake word ---
     def _open_kws(self):
@@ -42,13 +44,21 @@ class Voice:
 
     # --- sound out ---
     def _play_pcm(self, pcm, rate):
+        """pcm: the whole sound, or an iterator of pieces that are played as they arrive."""
         with self.lock:
             self._aplay = subprocess.Popen(["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", str(rate), "-c", "1"],
                                            stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
             p = self._aplay
         try:
-            p.stdin.write(pcm); p.stdin.close()
-        except (BrokenPipeError, ValueError):
+            for piece in ([pcm] if isinstance(pcm, bytes) else pcm):
+                p.stdin.write(piece); p.stdin.flush()
+        except (BrokenPipeError, ValueError, OSError):
+            pass                                  # shut_up() stopped the player
+        except gemini.GeminiError as e:
+            print("[TTS ERROR] stopped part way: %s" % e, flush=True)
+        try:
+            p.stdin.close()
+        except (BrokenPipeError, ValueError, OSError):
             pass
         p.wait()
 
@@ -66,20 +76,26 @@ class Voice:
         pcm = self._kept(text)
         if pcm is None:
             try:
-                pcm = gemini.synthesize(text)
-            except gemini.GeminiError as e:
+                asked = time.monotonic()
+                pieces = gemini.synthesize(text)
+                pcm = itertools.chain([next(pieces)], pieces)      # wait for the first piece, then start talking
+                print("[voice] first sound after %.1f s" % (time.monotonic() - asked), flush=True)
+            except (gemini.GeminiError, StopIteration) as e:
                 print("[TTS ERROR] %s" % e, flush=True)
                 return False
         self.speaking = True
         try:
+            self.on_play(True)
             self._play_pcm(pcm, config.TTS_RATE)
         finally:
             self.speaking = False
+            self.on_play(False)
         return True
 
     # --- sentences saved on the robot, so he can say them with no internet ---
     def _phrase_path(self, text):
-        name = hashlib.sha1((config.TTS_VOICE + "|" + text).encode("utf-8")).hexdigest()[:16]
+        how = "|".join((config.TTS_MODEL, config.TTS_VOICE, config.TTS_STYLE, str(config.TTS_PITCH), text))
+        name = hashlib.sha1(how.encode("utf-8")).hexdigest()[:16]
         return os.path.join(config.DATA_DIR, "phrases", name + ".pcm")
 
     def _kept(self, text):
@@ -94,7 +110,7 @@ class Voice:
         if self._kept(text):
             return True
         try:
-            pcm = gemini.synthesize(text)
+            pcm = b"".join(gemini.synthesize(text))
             path = self._phrase_path(text)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".part", "wb") as f:

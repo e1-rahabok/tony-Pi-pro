@@ -74,16 +74,18 @@ class MotionTests(unittest.TestCase):
         self.assertTrue(self.mo.do("glance_left")); self.mo.stop()
         neutrals = [c for c in self.calls if c[0] == "TonyNeutral"]
         self.assertTrue(neutrals and all(c[1][1] is True for c in neutrals), neutrals)      # head_only=True every time
-    def test_arms_off_by_default_and_body_neutral_only_after_arms_moved(self):
-        self.assertFalse(self.mo.do("arm_swing")); self.assertEqual(self.calls, [])
-        names = [self.mo.fidget() and self.mo.last_gesture for _ in range(30)]
-        self.assertTrue(all(n in ("glance_left", "glance_right", "look_up", "look_down", "tilt_curious", False) for n in names), names)
+    def test_arms_can_be_switched_off_and_body_neutral_only_after_arms_moved(self):
+        with mock.patch.object(config, "ARMS_ENABLED", False), mock.patch.object(config, "LEGS_ENABLED", False):
+            self.assertFalse(self.mo.do("arm_swing")); self.assertEqual(self.calls, [])
+            names = [self.mo.fidget() and self.mo.last_gesture for _ in range(30)]
+            self.assertTrue(all(n in ("glance_left", "glance_right", "look_up", "look_down", "tilt_curious", False) for n in names), names)
         with mock.patch.object(config, "ARMS_ENABLED", True):
             self.calls.clear(); self.assertTrue(self.mo.do("arm_swing"))
             self.assertIs(self.calls[-1][1][1], False)                                      # full neutral, body moved
             self.mo.do("glance_left"); self.assertIs(self.calls[-1][1][1], True)            # then head-only again
-    def test_legs_off_by_default(self):
-        self.assertFalse(self.mo.do("weight_shift_left")); self.assertEqual(self.calls, [])
+    def test_legs_can_be_switched_off(self):
+        with mock.patch.object(config, "LEGS_ENABLED", False):
+            self.assertFalse(self.mo.do("weight_shift_left")); self.assertEqual(self.calls, [])
     def test_unknown_gesture(self):
         with self.assertRaises(ValueError): self.mo.do("backflip")
     def test_no_gesture_asks_for_walking_servos(self):
@@ -101,6 +103,68 @@ class MotionTests(unittest.TestCase):
             self.assertFalse(self.mo.do("shrug"))
     def test_stop_returns_to_neutral(self):
         self.mo.stop(); self.assertEqual(self.calls[-1][0], "TonyNeutral"); self.assertGreater(self.mo.disabled_until, time.time())
+
+class TalkingMotionTests(unittest.TestCase):
+    def setUp(self):
+        self.mo = motion.Motion("http://x/"); self.calls = []
+        self.mo._rpc = lambda method, *p: self.calls.append((method, p)) or (True, [], method)
+        self.mo.posture = lambda v=None: "upright"
+    def poses(self): return [c[1][0] for c in self.calls if c[0] == "TonyPose"]
+    def test_every_pose_is_small_and_ends_standing(self):
+        for pose in motion.TALK_POSES + motion.WAVE_POSES:
+            spec = motion.frame(pose, 500)
+            self.assertEqual(set(spec["arms"]), set(motion.ARM_IDS))
+            self.assertTrue(all(abs(d) <= 140 for d in spec["arms"].values()), pose)
+            self.assertTrue(all(abs(d) <= 14 for d in spec["legs"].values()), pose)
+            self.assertTrue(abs(spec["head"]["pitch"]) <= 150 and abs(spec["head"]["yaw"]) <= 250, pose)
+            self.assertLessEqual(spec["arms"]["7"], 0); self.assertGreaterEqual(spec["arms"]["15"], 0)
+    def test_it_moves_until_the_speech_ends_then_stands(self):
+        stop = threading.Event(); threading.Timer(0.3, stop.set).start()
+        self.assertTrue(self.mo.talk(stop))
+        self.assertTrue(self.poses()); self.assertEqual(self.calls[-1][0], "TonyNeutral")
+    def test_it_never_goes_on_for_ever(self):
+        with mock.patch.object(config, "TALK_MAX_SECONDS", 0.2):
+            self.assertTrue(self.mo.talk(threading.Event()))
+    def test_no_movement_when_lying_down_or_after_stop(self):
+        self.mo.posture = lambda v=None: "front"; self.assertFalse(self.mo.wave())
+        self.mo.posture = lambda v=None: "upright"; self.mo.stop(); self.calls.clear()
+        self.assertFalse(self.mo.wave()); self.assertEqual(self.calls, [])
+    def test_speech_starts_and_ends_the_movement(self):
+        t = tmain.Tony(); t.motion = mock.Mock(); started = []
+        t.motion.talk.side_effect = lambda stop: started.append(stop.wait(5))
+        t.move_with_speech(True); t.move_with_speech(False)
+        self.assertEqual(started, [True]); self.assertIsNone(t._talk)
+
+class VoiceCommandTests(unittest.TestCase):
+    def test_the_sentences_from_the_first_test(self):
+        c = brain.Brain(memory.Memory(os.path.join(tempfile.mkdtemp(), "t.db")), "x").classify
+        self.assertEqual(c("Tell me what you see.")[0], "see")
+        self.assertEqual(c("Take a screenshot.")[0], "photo")
+        self.assertEqual(c("Move your head left and right."), ("move", ["glance_left", "glance_right"]))
+        self.assertEqual(c("look up"), ("move", ["look_up"]))
+        self.assertEqual(c("can you wave")[0], "move"); self.assertEqual(c("wave at the people")[0], "move")
+        for chat in ("how does a sound wave work?", "turn it on", "Speak like a four year old.", "look, the sales are up"):
+            self.assertEqual(c(chat)[0], "chat", chat)
+
+class SpeechTests(unittest.TestCase):
+    def stream(self, *pieces, status=200):
+        import base64
+        lines = [b"data: " + json.dumps({"candidates": [{"content": {"parts": [{"inlineData": {"data": base64.b64encode(p).decode()}}]}}]}).encode() for p in pieces]
+        r = mock.MagicMock(status_code=status); r.iter_lines.return_value = lines + [b""]; r.__enter__.return_value = r
+        return mock.patch("requests.post", return_value=r)
+    def test_sound_arrives_in_pieces_and_half_samples_are_kept(self):
+        with self.stream(b"\x01\x00\x02", b"\x00\x03\x00"), mock.patch.object(gemini, "_key", return_value="k"), \
+             mock.patch.object(config, "TTS_GAIN", 1.0), mock.patch.object(config, "TTS_PITCH", 1.0):
+            self.assertEqual(list(gemini.synthesize("hi")), [b"\x01\x00", b"\x02\x00\x03\x00"])
+    def test_a_refusal_is_an_error_and_nothing_is_spoken(self):
+        from tony import voice
+        v = voice.Voice(); v._kept = lambda t: None; v._play_pcm = mock.Mock()
+        with self.stream(status=429), mock.patch.object(gemini, "_key", return_value="k"):
+            self.assertFalse(v.speak("hi"))
+        v._play_pcm.assert_not_called()
+    def test_sound_marks_are_spoken_but_not_shown(self):
+        self.assertEqual(brain.trim_words("<giggle> Hi **you** > there."), "<giggle> Hi you there.")
+        self.assertEqual(brain.written("<giggle> Hi <gasp> you."), "Hi you.")
 
 class PhotoTests(unittest.TestCase):
     def test_not_signed_in_keeps_local_copy(self):

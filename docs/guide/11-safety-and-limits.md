@@ -11,7 +11,7 @@ A TonyPi Pro has strong little motors, called **servos**. A fall can break a ser
 1. **Put the robot on its stand, feet off the ground, for any test that can move it.** Do this for every new motion.
 2. **Never run an action that repeats forever.** An action with a repeat count of `0` keeps going if the phone drops its link. The app and E2 never send it.
 3. **Keep the Stop button in reach.** In the app it is always at the bottom of the screen. Saying "stop" also works.
-4. **Test arms and legs last.** By default, E2 moves only the **head**. Arms need `TONY_ARMS=1`. Legs need `TONY_LEGS=1`. Both are off. The break dance needs `TONY_DANCE=1` and clear space ([chapter 7](07-e2-on-the-robot.md)). Test it on a flat floor with space around it, with you beside the robot.
+4. **Watch the first run of any new move.** E2 moves his head, arms and legs a little by himself. `TONY_ARMS=0` or `TONY_LEGS=0` turns a part off. The break dance needs `TONY_DANCE=1` and clear space ([chapter 7](07-e2-on-the-robot.md)). Test it on a flat floor with space around it, with you beside the robot.
 5. **Keep it away from edges.** A robot on a table can walk or fall off.
 6. **Do not switch it off at the power switch while it runs.** Use the app's **Shut down**, or `sudo poweroff` over SSH (typing commands on the robot from your computer). Wait for the lights to go out.
 7. **Charge with the robot switched off.**
@@ -73,7 +73,7 @@ We tested things in three ways:
 | Sleep after 3 quiet minutes, wake | yes | partly | **he fell asleep on the real robot. Waking was not checked again** |
 | 30-second follow-up without the wake word | yes | n/a | **not yet watched on the robot** |
 | Break dance at wake-up (fast passages, then the floor) | yes (recipe, limits, fall, stop) | n/a | **ran on the real robot, on a wood floor: fast passages, down on his back and up again** |
-| Arms and legs (single gestures) | no | no | **never run** |
+| Arms, legs and head while talking, and waving | yes | n/a | **ran on the real robot, on the floor. The tilt stayed well inside the limit** |
 | Face enrolment (teaching him a face) | partly | no | **not run** |
 | Foldable half-fold postures | no | no | **not run** |
 | Narrow (folded) layout | no | no | **not looked at** |

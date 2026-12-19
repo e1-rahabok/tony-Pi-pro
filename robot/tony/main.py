@@ -9,7 +9,7 @@ import threading
 import time
 import requests
 from . import battery, config, gemini, history as hist, wifi
-from .brain import Brain, time_of_day, trim_words
+from .brain import Brain, time_of_day, trim_words, written
 from .camera import Camera
 from .memory import Memory, Faces
 from .motion import Motion
@@ -27,6 +27,8 @@ class Tony:
         self.getup_times = []; self.fallen = False; self.lying_since = None; self.woke = False; self.asleep = False; self.last_activity = time.monotonic(); self.shutdown_steps = []; self.shutting_down = False
         self.performing = ""; self.dance_lock = threading.Lock()
         self.voice = Voice()
+        self.voice.on_play = self.move_with_speech
+        self._talk = None               # (stop event, thread) while he moves with his speech
         self.camera = Camera()
         self.photos = Photos()
         self.wifi = wifi.Wifi()
@@ -345,13 +347,49 @@ class Tony:
         text = trim_words(text)
         if not text:
             return
-        self.last_said = text
-        self.event("said", text if not self.voice.muted else "(muted) " + text)
+        self.last_said = written(text)
+        self.event("said", self.last_said if not self.voice.muted else "(muted) " + self.last_said)
         prev, self.state = self.state, "speaking"
         try:
             return self.voice.speak(text)
         finally:
             self.state = prev
+
+    def move_with_speech(self, playing):
+        """Called by the voice as a sentence starts and ends: hands, head and a sway while he talks."""
+        if not playing:
+            if self._talk:
+                stop, thread = self._talk
+                stop.set(); thread.join(timeout=5); self._talk = None
+            return
+        if (self._talk or self.shutting_down or self.performing or self.fallen
+                or self.level() in ("critical", "stop")):
+            return
+        stop = threading.Event()
+
+        def job():
+            try:
+                self.motion.talk(stop)
+            except Exception as e:
+                self.event("error", "movement while talking failed: %s" % e)
+        thread = threading.Thread(target=job, daemon=True)
+        self._talk = (stop, thread)
+        thread.start()
+
+    def move(self, what):
+        """A movement asked for by voice. It says it first, then moves, so the two never fight over the body."""
+        if self.level() in ("critical", "stop"):
+            self.say("I am too sleepy to move. My battery is tiny."); return
+        self.say(random.choice(("Okay! Watch me!", "Ooh, yes! Look!", "Here I go!")))
+        try:
+            if what == ["wave"]:
+                ok = self.motion.wave()
+            else:
+                ok = all([self.motion.do(g, hold=0.4, ms=700) for g in what])
+        except Exception as e:
+            self.event("error", "movement failed: %s" % e); ok = False
+        if not ok:
+            self.say("Uh oh. My body will not do that right now.")
 
     def emergency_stop(self, why):
         self.event("stop", why)
@@ -517,6 +555,10 @@ class Tony:
         self.identify()
         seen.append(self.camera.jpeg())                      # and one straight ahead
         frames = [f for f in seen if f]
+        try:
+            self.motion.wave()                                    # hello!
+        except Exception as e:
+            self.event("error", "wave failed: %s" % e)
         dance = None
         if config.DANCE_ENABLED:
             def dance_job():
@@ -528,9 +570,13 @@ class Tony:
             dance = threading.Thread(target=dance_job, daemon=True); dance.start()       # he dances while he talks
             self.state = "dancing"
         who = self.brain.who
-        ask = ("You have just woken up on a desk at work, and you are dancing a happy little dance right now. You looked left, right and ahead; "
-               "the pictures are in that order. Say one short, cheerful and a little cheeky remark about something you noticed around you, "
-               "with a spark of wit. One sentence, at most 15 words.")
+        topic = random.choice(("something you can see in the pictures", "what the people or the person in front of you might be doing",
+                               "how you feel after your nap", "something you want to do today", "a little question for whoever is there"))
+        ask = ("You have just woken up from a nap. You looked left, right and up; the pictures are in that order. "
+               "Say hello in one short sentence, at most 15 words, about %s." % topic)
+        old = [r["text"] for r in self.memory.recent(300) if r["kind"] == "greeting"][-5:]
+        if old:
+            ask += " Say something quite different from these earlier hellos: " + " / ".join(old)
         if who:
             ask += " Start by greeting %s by first name." % who.split()[0]
         else:
@@ -538,8 +584,10 @@ class Tony:
         try:
             line = trim_words(gemini.chat(self.brain.system_prompt(), [("user", ask)], image_jpeg=frames or None), config.WAKE_UP_MAX_WORDS)
         except gemini.GeminiError:
-            line = "Good %s! I am awake and ready." % time_of_day()
-        self.say(line or "Good %s! I am awake and ready." % time_of_day())
+            line = ""
+        line = line or "Yaaawn! Good %s! I am up, I am up!" % time_of_day()
+        self.memory.log("greeting", written(line))
+        self.say(line)
         if dance is not None:
             dance.join(timeout=30)
         if self.ledger.needs_check:
@@ -583,24 +631,24 @@ class Tony:
         self.wake_from_sleep()
         kind, arg = self.brain.classify(text)
         if kind == "stop":
-            self.emergency_stop("said stop"); self.say("Okay, I am still."); return False
+            self.emergency_stop("said stop"); self.say("Okay! Still as a statue."); return False
         if kind == "quiet":
             self.say("Okay, I will be quiet. Say, you can talk, when you want me back."); self.voice.muted = True; return False
         if kind == "charged":
             self.ledger.charged(); self.battery_notice = ""
             self.event("battery", "charge confirmed by voice; run time since charge set to 0")
-            self.say("Thank you! I feel full of energy."); return True
+            self.say("Yay! Thank you! I am full of energy!"); return True
         if kind == "talk":
-            self.voice.muted = False; self.say("I am back!"); return True
+            self.voice.muted = False; self.say("Peekaboo! I am back!"); return True
         if kind == "bye":
-            self.say("Anytime."); return False
+            self.say("Okay, bye bye!"); return False
         if kind == "photo":
             j = self.camera.jpeg()
             if not j:
                 self.say("My camera is not giving me a picture right now."); return True
             path, uploaded = self.photos.take_and_back_up(j, "Photo taken by E2")
             self.event("photo", ("uploaded " if uploaded else "saved on the robot ") + os.path.basename(path))
-            self.say("Got it!" if uploaded else "I took it, but I am not signed in to Google Photos yet, so it is only on me."); return True
+            self.say("Cheese! Got it!" if uploaded else "I took it, but I am not signed in to Google Photos yet, so it is only on me."); return True
         if kind == "name":
             canon = self.memory.canonical(arg)
             if canon:
@@ -623,14 +671,16 @@ class Tony:
             else:
                 self.say("I only keep notes for Iwan. Tell me who you are first.")
             return True
-        image = self.camera.jpeg() if kind == "see" else None
+        if kind == "move":
+            self.move(arg); return True
+        image = self.camera.jpeg()                # he always has his eyes: no special words are needed to make him look
         if kind == "see":
             self.identify()
         try:
             reply = self.brain.reply(text, image_jpeg=image)
         except gemini.GeminiError as e:
             self.event("error", "Gemini: %s" % e)
-            self.say("Sorry, I could not think of an answer just now."); return True
+            self.say("Sorry! My thinking got all muddled. Say it again?"); return True
         self.say(reply)
         return True
 
