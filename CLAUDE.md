@@ -18,6 +18,7 @@ E2 is the owner's Hiwonder TonyPi Pro humanoid robot (Raspberry Pi 5). It acts b
 |---|---|
 | Test the app's logic | `./gradlew :core:test` |
 | Build the app | `./gradlew :app:assembleDebug` (set `JAVA_HOME` to Android Studio's `jbr` folder) |
+| Test everything, install, push | `python tools/qa.py --release` (see `docs/testing.md`; the `e2-qa` agent runs and judges it) |
 | Test E2's program | `python robot/tests/test_tony.py` |
 | Try the app with no robot | `python tools/fake_robot.py --bind 127.0.0.1` and `python tools/fake_e2.py` |
 | Put E2 on the robot | `bash tools/deploy_tony.sh --host pi@<robot-ip>`, then `sudo systemctl restart tony.service` on the robot |
@@ -26,7 +27,7 @@ The Gradle project is at the repository root: `:core` (Kotlin with no Android co
 
 ## Rules
 
-- **Commit directly to `main`.** No pull requests. The owner is the only user.
+- **Commit directly to `main`, then push. Every time.** No pull requests. The owner is the only user. Merge any other branch into `main`.
 - **Commit author:** `Iwan Ang <iwan.ang@gmail.com>`.
 - **Keep private details out of the repository.** This covers code, tests, docs, screenshots and commit messages. The repository is public.
   - Never commit keys, tokens or passwords of any kind.
@@ -41,7 +42,7 @@ The Gradle project is at the repository root: `:core` (Kotlin with no Android co
   - Never loop an action. The repeat count is never `0`, because the robot keeps going if the connection drops.
   - Keep the Stop button and the heartbeat as described in `docs/design.md`.
   - Test new movement with the robot on its stand, feet off the ground.
-  - Ask before anything that moves the robot.
+  - E2's small moves on the spot (head, arms, a slight leg sway) need no approval. Ask before anything bigger, or a new leg move: someone should be near.
   - Never send Shutdown or Reboot to the real robot unless the owner is at the robot.
 - **The robot's ports have no password.** The owner accepted this for a home network.
 - **The robot's address changes.** Use discovery (UDP port 9027) or ask. Do not hard-code one.

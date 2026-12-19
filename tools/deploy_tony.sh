@@ -6,7 +6,9 @@ set -euo pipefail
 HOST="pi@192.168.1.16"; ENABLE=0; TOKEN=""; VENDOR_WIFI=0
 KEY="${TONY_SSH_KEY:-$HOME/.ssh/tonypi_ed25519}"
 while [ $# -gt 0 ]; do case "$1" in --host) HOST="$2"; shift 2;; --enable) ENABLE=1; shift;; --token) TOKEN="$2"; shift 2;; --disable-vendor-wifi) VENDOR_WIFI=1; shift;; *) echo "unknown $1"; exit 1;; esac; done
-SSH="ssh -i $KEY -o BatchMode=yes $HOST"
+# Extra SSH options, for example "-o HostKeyAlias=e2-robot" when the robot's address has changed (tools/qa.py sets this).
+OPTS="${TONY_SSH_OPTS:-}"
+SSH="ssh -i $KEY $OPTS -o BatchMode=yes $HOST"
 cd "$(dirname "$0")/.."
 echo "1/4 copying the code"
 # Power-loss safe: unpack into a new folder, flush it to disk, then swap folders with rename (atomic).
@@ -21,10 +23,10 @@ $SSH 'cd /home/pi/tony_data/models
  [ -s face_recognition_sface_2021dec.onnx ] || curl -fsSL -o face_recognition_sface_2021dec.onnx https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx
  ls -la'
 if [ -n "$TOKEN" ]; then
-  echo "photo sign-in token"; scp -i "$KEY" -q "$TOKEN" "$HOST:/home/pi/tony_data/google_token.json"; $SSH 'chmod 600 /home/pi/tony_data/google_token.json'
+  echo "photo sign-in token"; scp -i "$KEY" $OPTS -q "$TOKEN" "$HOST:/home/pi/tony_data/google_token.json"; $SSH 'chmod 600 /home/pi/tony_data/google_token.json'
 fi
 echo "3/4 installing the service"
-scp -i "$KEY" -q robot/tony.service "$HOST:/tmp/tony.service"
+scp -i "$KEY" $OPTS -q robot/tony.service "$HOST:/tmp/tony.service"
 $SSH 'sudo -n cp /tmp/tony.service /etc/systemd/system/tony.service.new && sudo -n mv /etc/systemd/system/tony.service.new /etc/systemd/system/tony.service && sync && sudo -n systemctl daemon-reload'
 $SSH 'chmod -R go-rwx /home/pi/tony_data 2>/dev/null || true'     # chat history, token and recordings: the pi user only
 if [ "$ENABLE" = 1 ]; then $SSH 'sudo -n systemctl enable tony.service'; echo "enabled at boot"; fi

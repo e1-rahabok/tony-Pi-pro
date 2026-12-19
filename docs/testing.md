@@ -2,15 +2,68 @@
 
 This robot has servos, a battery and a network link. A bug can make it fall, run flat or fall off the network. So we test the parts that can do harm, and we test them without a robot first.
 
+One command runs the tests that need no person:
+
+```
+python tools/qa.py --release
+```
+
+See "Automated end to end" below.
+
 There are three layers:
 
 1. **Automated tests.** They run on a laptop in under a minute and need no robot.
 2. **A pretend robot.** It lets you try the app with nothing to break.
 3. **A manual plan** for the real robot, with you standing beside it.
 
+## Automated end to end
+
+| Command | What it does |
+|---|---|
+| `python tools/qa.py` | On the laptop: E2's tests, the app's tests and build, the pretend robot, the private-details check. `--quick` leaves out the app. |
+| `python tools/qa.py --robot` | The same, then checks on the real robot. |
+| `python tools/qa.py --release` | Laptop checks, install on E2, checks on E2. If a check that matters fails, E2 gets his old code back. If everything passes, `main` is pushed. Commit first. |
+
+Each run writes `report.md`, `report.json` and a camera picture to `qa-reports/`. Git ignores that folder, because it holds what was said and a picture from your home.
+
+```mermaid
+flowchart LR
+    C["commit"] --> L["laptop checks"]
+    L -->|pass| I["install on E2"]
+    I --> R["checks on E2"]
+    R -->|pass| P["push main"]
+    R -->|serious failure| B["roll back E2"]
+    L -->|fail| S["stop and report"]
+```
+
+**The checks on E2** ([`tools/qa_robot.py`](../tools/qa_robot.py)) run on the robot itself:
+
+| Check | Passes when |
+|---|---|
+| Services, standing, battery, temperature | Both services run, he stands, the battery is 35 % or more |
+| Camera | The picture is sharp (a warning if soft) |
+| Listening | A made-up grown-up voice says three commands, and E2 understands them. This does not use the microphone. |
+| Voice | Gemini, listening to E2's voice, judges it a small child's and clear |
+| Conversation | E2 answers six typed messages quickly, in short child's words. Gemini marks how childlike, sensible and safe the answers are. |
+| Movement | He moves while talking, looks left and up, and waves when asked |
+| Head directions | The camera picture slides the right way when he looks up and left |
+| Log | No errors, no lean while moving, and the voice starts soon after the reply is written |
+
+E2 moves a little during these checks. Put him where he has space. The checks never send a dance, a get-up, a shutdown or a restart of the robot. The typed messages appear in the app's chat history.
+
+**Not covered:** the real microphone in a real room, the wake word, what the app's screens look like, getting up, and shutting down. Those are in part 3.
+
+**First time on a computer.** The robot's address changes, so SSH knows its identity key under the fixed name `e2-robot`. Connect once and accept the key:
+
+```
+ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
+```
+
+**Who runs it.** The `e2-qa` agent ([`.claude/agents/e2-qa.md`](../.claude/agents/e2-qa.md)) runs the command, reads the report and judges the replies. GitHub runs the laptop checks on every push ([`.github/workflows/qa.yml`](../.github/workflows/qa.yml)).
+
 ## 1. Automated tests
 
-### E2's program (Python): 161 tests
+### E2's program (Python): 170 tests
 
 ```
 python robot/tests/test_tony.py
@@ -33,6 +86,7 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Sleep | 3 | The camera turns off and on, and a wake word, a typed message or the app wakes it |
 | Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 39 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone never re-joins the same network, a network without internet is left for one that has it and returned to if neither does, a join in progress is not cut off |
 | History, History wiring | 21 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
+| Talking movement, Voice commands, Speech | 9 | Every pose is small and ends standing, movement stops with the speech, spoken requests to look or wave are told apart from talk, the sound arrives in pieces |
 | Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |
 | Flow | 15 | A whole conversation, muting, "stop", battery warnings, the 20 % shutdown, no shutdown while charging, typed text, the status feed |
 
@@ -69,7 +123,7 @@ Two scripts in [`tools/`](../tools/) answer like a robot and move nothing. [Guid
 
 ## 3. Manual plan on the real robot
 
-Rules for every test: the robot is on a table or the floor with free space around it, and you stand beside it. Anything that moves the robot more than the wake-up dance is done with the robot on its stand first, feet off the ground.
+Rules for every test: the robot is on a table or the floor with free space around it, and you stand beside it. Anything that moves the robot more than his small talking moves is done with the robot on its stand first, feet off the ground.
 
 Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows what E2 heard, said and decided.
 
@@ -79,7 +133,7 @@ Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows wha
 |---|---|---|
 | A1 | Lay the robot on its back. Switch it on. | After about 90 seconds it stands up by itself. |
 | A2 | Repeat face down. | It stands up. |
-| A3 | Watch the wake-up. | It looks left and right, dances a little and says one short line, at the same time. |
+| A3 | Watch the wake-up. | It looks left, right and up, waves, and says one short hello while its arms and head move. |
 | A4 | Say "Hello Hiwonder" and wait for the beep. Then ask "What do you see?" | It answers by voice. |
 | A5 | Speak again within 30 seconds, with no wake word. | It answers again. |
 | A6 | Stay quiet for 3 minutes. | The camera goes off. The wake word wakes it. |
@@ -137,4 +191,4 @@ Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows wha
 
 - The last boot's shutdown log has not been read since the factory-service fix. In two timed runs the robot stopped answering 23 and 6 seconds after the command.
 - Sleep mode was seen on the real robot. The follow-up window and the venue Wi-Fi flow are tested on a laptop and not checked on the real robot over a full day.
-- The half-folded layouts and the arms are not tested.
+- The half-folded layouts are not tested.

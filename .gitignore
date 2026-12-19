@@ -16,5 +16,8 @@ client_secret*.json
 # Claude Code local settings (contain local paths)
 .claude/settings.local.json
 
+# Reports from tools/qa.py: they hold what was said and a camera picture
+qa-reports/
+
 # Your own private words, checked by tools/check_private.sh
 .private-words
