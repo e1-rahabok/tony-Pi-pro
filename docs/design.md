@@ -58,11 +58,20 @@ stateDiagram-v2
 2. **Gets up.** E2 reads the tilt sensor. If the robot lies on its front or back, it runs the factory get-up action for that side. It tries at most 3 times in 10 minutes, and only when the robot lies still. It never tries while you carry the robot.
 3. **Looks around.** It turns its head left, right and up and takes a picture each time, then waves.
 4. **Greets.** It says one short hello about what it saw, its feelings or a question, different from its last few hellos, and moves as it speaks. It greets you by name if it knows your face. A break dance can be added with `TONY_DANCE=1` (`robot/tony/choreography.py`).
-5. **Waits and listens.** The voice module hears the wake word "Hello Hiwonder". E2 records what you say, sends it to Gemini, and speaks the answer. For 30 seconds after an answer you can speak again without the wake word.
+5. **Waits and listens.** The voice module hears the wake word "Hello Hiwonder". E2 then holds a live conversation (see "Conversation" below). It ends after 30 quiet seconds.
 6. **Sleeps.** After 3 quiet minutes the camera goes off and the fidgets stop. The robot keeps standing. The wake word, a typed message or the app's Wake button wakes it.
 7. **Shuts down in steps.** See "Battery" below.
 
 ## Rules E2 follows
+
+### Conversation
+
+- **Live voice** (`robot/tony/live.py`, the Gemini Live API). What the microphone hears goes to Gemini as it happens, with a camera picture every 2 seconds. The answer plays as it arrives, about a second after you stop. Gemini can ask E2 to look, wave, take a photo, remember a fact, change presenting mode or end the chat.
+- **Cutting in.** E2's microphone hears his own speaker far louder than a person, so while he talks Gemini is sent silence. Say "Hello Hiwonder" to stop him and speak.
+- **If live voice cannot connect**, or `TONY_LIVE=0`, he works turn by turn: record until a pause, send, answer. Typed messages always work this way.
+- **Memory of chats.** After a conversation, one short sentence about it is saved on the robot, and the last five go into the next one. Nobody but Iwan is named in it.
+- **Presenting mode** ("presenting mode" or "show time"; "playtime" ends it): one short sentence, no jokes unless asked, only his head moves, no fidgets, and the conversation closes after 10 quiet seconds.
+- **Settings** (`robot/tony/settings.py`): character text, voice, pitch, live voice and presenting mode can be changed with `POST /settings` without a new install.
 
 ### Speaking
 
@@ -71,7 +80,7 @@ stateDiagram-v2
 - **His voice** is Gemini's youthful voice "Leda", told to speak like a three-year-old and raised a little in pitch (`TONY_TTS_VOICE`, `TONY_TTS_STYLE`, `TONY_TTS_PITCH`). Google refuses to design a child's voice from a description. He can giggle, gasp and laugh. The sound plays as it arrives, so it starts about a second after the reply is written.
 - **His eyes** are always on: each spoken or typed message goes to Gemini with the current camera picture, so no special words are needed to make him look.
 - **Spoken commands** he acts on himself: stop, be quiet, you can talk, take a photo (or screenshot), look left, right, up or down, wave, remember, I am charged.
-- The word "stop" or "be quiet" ends a conversation. Mute silences the voice until you unmute.
+- The word "stop" ends a conversation at once. "Be quiet" mutes him. Mute silences the voice until you unmute.
 - Only the factory module's own wake word is possible. The module cannot learn a second one without different firmware.
 
 ### Moving

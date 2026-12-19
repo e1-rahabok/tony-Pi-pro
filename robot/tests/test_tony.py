@@ -2,7 +2,8 @@ import io, os, sys, tempfile, unittest, time, json, threading
 from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["TONY_DATA"] = tempfile.mkdtemp()
-from tony import battery, brain, choreography, config, gemini, history as hist, memory, motion, photos, wifi, main as tmain
+os.environ["TONY_LIVE"] = "0"          # the turn-by-turn way, unless a test builds a live conversation itself
+from tony import live, settings, battery, brain, choreography, config, gemini, history as hist, memory, motion, photos, wifi, main as tmain
 
 _orig_tony_init = tmain.Tony.__init__
 def _fresh_init(self, *a, **k):
@@ -131,7 +132,7 @@ class TalkingMotionTests(unittest.TestCase):
         self.assertFalse(self.mo.wave()); self.assertEqual(self.calls, [])
     def test_speech_starts_and_ends_the_movement(self):
         t = tmain.Tony(); t.motion = mock.Mock(); started = []
-        t.motion.talk.side_effect = lambda stop: started.append(stop.wait(5))
+        t.motion.talk.side_effect = lambda stop, calm=False: started.append(stop.wait(5))
         t.move_with_speech(True); t.move_with_speech(False)
         self.assertEqual(started, [True]); self.assertIsNone(t._talk)
 
@@ -165,6 +166,99 @@ class SpeechTests(unittest.TestCase):
     def test_sound_marks_are_spoken_but_not_shown(self):
         self.assertEqual(brain.trim_words("<giggle> Hi **you** > there."), "<giggle> Hi you there.")
         self.assertEqual(brain.written("<giggle> Hi <gasp> you."), "Hi you.")
+
+class FakeSocket:
+    """Gemini Live, pretending: hands out the given messages, then says nothing."""
+    def __init__(self, messages): self.messages = list(messages); self.sent = []; self.closed = False
+    def send(self, text): self.sent.append(json.loads(text))
+    def recv(self, timeout=None):
+        if self.messages: return json.dumps(self.messages.pop(0))
+        time.sleep(min(timeout or 0.05, 0.05)); raise TimeoutError
+    def close(self): self.closed = True
+
+def content(**c): return {"serverContent": c}
+
+class LiveTests(unittest.TestCase):
+    def setUp(self):
+        self.t = tmain.Tony(); self.t.motion = mock.Mock(); self.t.motion.wave.return_value = True; self.t.camera = mock.Mock(); self.t.camera.jpeg.return_value = None
+        self.played = []
+        v = self.t.voice
+        v._play_pcm = lambda pieces, rate: self.played.append(b"".join(pieces))
+        self.p = [mock.patch.object(config, "TTS_GAIN", 1.0), mock.patch.object(config, "TTS_PITCH", 1.0),
+                  mock.patch.object(config, "CONVERSATION_FOLLOWUP_SECONDS", 0.5), mock.patch.object(live.Live, "_microphone", lambda s: None)]
+        for x in self.p: x.start()
+        self.addCleanup(lambda: [x.stop() for x in self.p])
+    def run_live(self, *messages):
+        self.ws = FakeSocket([{"setupComplete": {}}] + list(messages))
+        conversation = live.Live(self.t, open_ws=lambda: self.ws)
+        self.assertTrue(conversation.run()); self.assertTrue(self.ws.closed)
+        return conversation
+    def log(self): return [(r["kind"], r["text"]) for r in self.t.memory.recent(8)]
+    def test_the_setup_uses_his_voice_and_character(self):
+        self.run_live()
+        setup = self.ws.sent[0]["setup"]
+        self.assertEqual(setup["model"], "models/" + config.LIVE_MODEL)
+        self.assertEqual(setup["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"], config.TTS_VOICE)
+        self.assertIn("three years old", setup["systemInstruction"]["parts"][0]["text"])
+    def test_a_turn_is_played_and_written_down(self):
+        import base64
+        c = self.run_live(content(inputTranscription={"text": "hello"}),
+                          content(modelTurn={"parts": [{"inlineData": {"data": base64.b64encode(b"\x01\x00").decode()}}]}),
+                          content(outputTranscription={"text": "Hiya! <giggle>"}), content(turnComplete=True))
+        self.assertEqual(self.played, [b"\x01\x00"])
+        self.assertEqual(c.lines, [("grown-up", "hello"), ("E2", "Hiya!")])
+        self.assertIn(("heard", "hello"), self.log()); self.assertIn(("said", "Hiya!"), self.log())
+    def test_a_movement_asked_for_is_done_and_answered(self):
+        self.run_live({"toolCall": {"functionCalls": [{"id": "1", "name": "move", "args": {"what": "wave"}}]}})
+        time.sleep(0.2); self.t.motion.wave.assert_called_once()
+        reply = [m for m in self.ws.sent if "toolResponse" in m][0]["toolResponse"]["functionResponses"][0]
+        self.assertEqual((reply["id"], reply["name"]), ("1", "move"))
+    def test_stop_ends_it_at_once(self):
+        self.run_live(content(inputTranscription={"text": "Stop!"}), content(outputTranscription={"text": "never"}))
+        self.t.motion.stop.assert_called(); self.assertNotIn(("said", "never"), self.log())
+    def test_an_unknown_tool_is_refused_and_end_chat_closes(self):
+        self.run_live({"toolCall": {"functionCalls": [{"id": "1", "name": "walk", "args": {}}, {"id": "2", "name": "end_chat", "args": {}}]}}, content(turnComplete=True))
+        answers = [m["toolResponse"]["functionResponses"][0]["response"]["output"] for m in self.ws.sent if "toolResponse" in m]
+        self.assertEqual(answers[0], "You cannot do that.")
+    def test_no_connection_means_the_old_way_is_used(self):
+        def fail(): raise OSError("offline")
+        self.assertFalse(live.Live(self.t, open_ws=fail).run())
+    def test_the_wake_word_cuts_him_off(self):
+        v = self.t.voice; v.heard_wake_word = lambda: True
+        stopped = threading.Event(); v.shut_up = stopped.set
+        v._play_pcm = lambda pieces, rate: stopped.wait(3)
+        import base64
+        c = self.run_live(content(modelTurn={"parts": [{"inlineData": {"data": base64.b64encode(b"\x01\x00").decode()}}]}))
+        self.assertTrue(stopped.is_set()); self.assertIn(("wake", "cut in with the wake word"), self.log())
+
+class SettingsAndMemoryTests(unittest.TestCase):
+    def setUp(self):
+        try: os.remove(settings.path())
+        except OSError: pass
+        self.addCleanup(lambda: (os.path.exists(settings.path()) and os.remove(settings.path()), settings.apply()))
+        self.t = tmain.Tony(); self.t.voice = FakeVoice(); self.t.motion = mock.Mock()
+    def test_the_app_can_change_the_voice_and_character_and_go_back(self):
+        from tony import status
+        c = status.build_app(self.t).test_client()
+        r = c.post("/settings", json={"voice": "Puck", "character": "You are a kitten."}).get_json()
+        self.assertTrue(r["ok"]); self.assertEqual(config.TTS_VOICE, "Puck"); self.assertIn("kitten", self.t.brain.system_prompt())
+        self.assertEqual(c.get("/settings").get_json()["character"], "You are a kitten.")
+        self.assertTrue(c.post("/settings", json={"character": None}).get_json()["ok"]); self.assertNotIn("kitten", self.t.brain.system_prompt())
+    def test_bad_settings_are_refused(self):
+        for bad in ({"voice": "Nobody"}, {"pitch": 9}, {"character": "x" * 5000}, {"presenting": "yes"}, {"rm": 1}):
+            with self.assertRaises(ValueError): settings.save(bad)
+        self.assertEqual(settings.load(), {})
+    def test_presenting_mode_by_voice_and_back(self):
+        self.assertEqual(self.t.brain.classify("show time")[0], "presenting")
+        self.t.handle("Presenting mode, please."); self.assertTrue(self.t.presenting); self.assertIn("on stage", self.t.brain.system_prompt())
+        self.t.handle("playtime!"); self.assertFalse(self.t.presenting)
+    def test_a_chat_is_remembered_in_one_line(self):
+        with mock.patch.object(gemini, "chat", return_value="We talked about lions."):
+            self.t.brain.remember_chat([("grown-up", "roar"), ("E2", "Roar!")])
+        self.assertIn("lions", self.t.brain.system_prompt())
+        with mock.patch.object(gemini, "chat", return_value="nothing"):
+            self.t.brain.remember_chat([("grown-up", "hm"), ("E2", "hm")])
+        self.assertEqual(len(self.t.memory.recent_chats()), 1)
 
 class PhotoTests(unittest.TestCase):
     def test_not_signed_in_keeps_local_copy(self):

@@ -10,6 +10,7 @@ SCHEMA = """
 create table if not exists people(id integer primary key, name text unique, embedding blob, created real);
 create table if not exists facts(id integer primary key, person text, fact text, created real);
 create table if not exists log(id integer primary key, at real, kind text, text text);
+create table if not exists chats(id integer primary key, at real, summary text);
 """
 
 class Memory:
@@ -70,6 +71,17 @@ class Memory:
                 q += " where person=?"; a.append(person)
             q += " order by created desc limit ?"; a.append(limit)
             return [(r["person"], r["fact"]) for r in db.execute(q, a)]
+
+    # what was talked about, so a new conversation does not start blank
+    def add_chat(self, summary):
+        with self.lock, self._db() as db:
+            db.execute("insert into chats(at,summary) values(?,?)", (time.time(), summary[:300]))
+            db.execute("delete from chats where id < (select max(id) - 30 from chats)")
+
+    def recent_chats(self, n=5):
+        with self.lock, self._db() as db:
+            rows = db.execute("select at, summary from chats order by id desc limit ?", (n,)).fetchall()
+        return [(r["at"], r["summary"]) for r in reversed(rows)]
 
     # transcript for the dashboard
     def log(self, kind, text):

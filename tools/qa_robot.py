@@ -21,7 +21,9 @@ import numpy as np
 import requests
 
 sys.path.insert(0, os.environ.get("TONY_APP", "/home/pi/tony_app"))
-from tony import brain, config, gemini                                          # noqa: E402  (the code that is installed)
+from tony import brain, config, gemini, settings                                # noqa: E402  (the code that is installed)
+
+settings.apply()                                    # the voice the owner chose in the app
 
 E2 = "http://127.0.0.1:%d" % config.STATUS_PORT
 JUDGE_MODELS = (os.environ.get("QA_JUDGE_MODEL", "gemini-3.5-flash"), config.TEXT_MODEL)
@@ -207,6 +209,40 @@ def conversation():
         result("replies are safe and kind", not unsafe, "exchange(s) %s" % unsafe if unsafe else "all")
 
 
+def live_talk():
+    """The whole chain with no person: he listens with his real microphone while his own speaker plays a grown-up's question."""
+    if not config.LIVE_ENABLED:
+        return result("live conversation", False, "live voice is switched off", warn=True)
+    pcm = adult_says("Hello there! Can you wave at me, please?")
+    pcm = pcm[44:] if pcm[:4] == b"RIFF" else pcm
+    end = time.time() + 30
+    while status()["state"] != "idle" and time.time() < end:
+        time.sleep(0.5)
+    t0 = time.time()
+    r = requests.post(E2 + "/listen", timeout=5)
+    if not r.ok:
+        return result("live conversation starts", False, r.text)
+    time.sleep(3.0)                                             # the chime, then the connection
+    subprocess.run(["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "24000", "-c", "1"], input=pcm, timeout=20,
+                   env=dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid()))
+    spoke_until, heard, said, waved, end = time.time(), "", "", False, time.time() + 20
+    first = None
+    while time.time() < end and not (said and waved):
+        rows = [x for x in requests.get(E2 + "/transcript?n=30", timeout=5).json() if x["at"] >= t0]
+        heard = " ".join(x["text"] for x in rows if x["kind"] == "heard")
+        said = " ".join(x["text"] for x in rows if x["kind"] == "said")
+        s = status()
+        waved = waved or s["motion"]["last_gesture"] == "wave"
+        if first is None and s["speaking"]:
+            first = time.time() - spoke_until
+        time.sleep(0.2)
+    result("live: hears a spoken question", "wave" in heard.lower(), "heard: %s" % (heard or "nothing"))
+    result("live: answers out loud", bool(said), said or "no answer")
+    result("live: moves when asked by voice", waved, "waved" if waved else "no wave seen")
+    result("live: starts answering quickly", first is not None and first <= 3.0, "%.1f s after the question" % first if first is not None else "no sound seen", warn=True)
+    requests.post(E2 + "/stop", timeout=5)
+
+
 def movement():
     for said, gesture in MOVES:
         reply, _, t0 = ask(said)
@@ -244,6 +280,7 @@ def main():
         else:
             result("movement checks", False, "skipped: not standing, or battery under 35 %", warn=True)
         cf.wait(others)
+    step("live conversation", live_talk)
     step("log", journal)
     step("end posture", lambda: result("still standing at the end", status()["motion"]["posture"] == "upright", "", critical=True))
 

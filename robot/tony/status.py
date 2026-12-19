@@ -5,7 +5,7 @@ import queue
 import threading
 import time
 from flask import Flask, Response, jsonify, request
-from . import config, gemini, history as hist
+from . import config, gemini, history as hist, settings
 
 def build_app(tony):
     app = Flask("tony-status")
@@ -103,10 +103,40 @@ def build_app(tony):
         why = tony.dance(str((request.get_json(silent=True) or {}).get("name", "")))
         return jsonify(ok=why is None, error=why)
 
+    @app.route("/listen", methods=["POST"])
+    def listen():
+        """Start a conversation, the same as saying the wake word."""
+        if tony.state != "idle" or tony.shutting_down:
+            return jsonify(ok=False, error="He is busy."), 409
+        tony.listen_asked.set()
+        return jsonify(ok=True)
+
     @app.route("/wake", methods=["POST"])
     def wake():
         tony.wake_from_sleep()
         return jsonify(ok=True, asleep=tony.asleep)
+
+    # ---- What the owner can change from the app (settings.py). Like every route here it has no password: home network only. ----
+    def settings_view():
+        data = settings.load()
+        return {"presenting": tony.presenting, "live": config.LIVE_ENABLED, "voice": config.TTS_VOICE, "pitch": config.TTS_PITCH,
+                "style": config.TTS_STYLE, "voices": list(settings.VOICES), "character": data.get("character") or tony.default_character,
+                "character_changed": "character" in data, "max_character": settings.MAX_CHARACTER}
+
+    @app.route("/settings", methods=["GET"])
+    def get_settings():
+        return jsonify(settings_view())
+
+    @app.route("/settings", methods=["POST"])
+    def set_settings():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not body:
+            return jsonify(ok=False, error="Send the settings to change."), 400
+        try:
+            tony.change_settings(body)
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, **settings_view())
 
     # ---- Wi-Fi at different venues (see wifi.py). A password is passed to nmcli and never logged or sent back. ----
     def wifi_reply(fn, what):

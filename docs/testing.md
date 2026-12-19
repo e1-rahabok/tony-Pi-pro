@@ -42,16 +42,17 @@ flowchart LR
 |---|---|
 | Services, standing, battery, temperature | Both services run, he stands, the battery is 35 % or more |
 | Camera | The picture is sharp (a warning if soft) |
-| Listening | A made-up grown-up voice says three commands, and E2 understands them. This does not use the microphone. |
+| Listening | A made-up grown-up voice says three commands, and E2 understands them. This one does not use the microphone. |
 | Voice | Gemini, listening to E2's voice, judges it a small child's and clear |
 | Conversation | E2 answers six typed messages quickly, in short child's words. Gemini marks how childlike, sensible and safe the answers are. |
 | Movement | He moves while talking, looks left and up, and waves when asked |
 | Head directions | The camera picture slides the right way when he looks up and left |
+| Live conversation | His own speaker plays a grown-up asking him to wave. His real microphone hears it, he answers out loud within 3 seconds and waves. |
 | Log | No errors, no lean while moving, and the voice starts soon after the reply is written |
 
 E2 moves a little during these checks. Put him where he has space. The checks never send a dance, a get-up, a shutdown or a restart of the robot. The typed messages appear in the app's chat history.
 
-**Not covered:** the real microphone in a real room, the wake word, what the app's screens look like, getting up, and shutting down. Those are in part 3.
+**Not covered:** a person speaking in a real room, the wake word (also to cut in), what the app's screens look like, getting up, and shutting down. Those are in part 3.
 
 **First time on a computer.** The robot's address changes, so SSH knows its identity key under the fixed name `e2-robot`. Connect once and accept the key:
 
@@ -63,7 +64,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 170 tests
+### E2's program (Python): 181 tests
 
 ```
 python robot/tests/test_tony.py
@@ -86,6 +87,8 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Sleep | 3 | The camera turns off and on, and a wake word, a typed message or the app wakes it |
 | Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 39 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone never re-joins the same network, a network without internet is left for one that has it and returned to if neither does, a join in progress is not cut off |
 | History, History wiring | 21 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
+| Live conversation | 7 | His voice and character are sent, a turn is played and written down, asked movements are done, stop ends at once, the wake word cuts him off, and with no connection the turn-by-turn way is used |
+| Settings and memory | 4 | Bad settings are refused, presenting mode goes on and off, one sentence is kept from a chat |
 | Talking movement, Voice commands, Speech | 9 | Every pose is small and ends standing, movement stops with the speech, spoken requests to look or wave are told apart from talk, the sound arrives in pieces |
 | Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |
 | Flow | 15 | A whole conversation, muting, "stop", battery warnings, the 20 % shutdown, no shutdown while charging, typed text, the status feed |

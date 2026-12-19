@@ -265,10 +265,12 @@ class Motion:
             if moved:
                 self.neutral(600)
 
-    def talk(self, stop):
-        """Hands, head and a little sway for as long as he is speaking."""
+    def talk(self, stop, calm=False):
+        """Hands, head and a little sway for as long as he is speaking. calm (presenting): only the head."""
         self.last_gesture = "talking"
         poses = random.sample(TALK_POSES, len(TALK_POSES))
+        if calm:
+            poses = [(pitch, yaw // 2, {}, 0) for pitch, yaw, _, _ in poses]
         return self.sequence(poses, stop, loop=True)
 
     def wave(self):

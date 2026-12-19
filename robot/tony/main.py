@@ -8,7 +8,8 @@ import sys
 import threading
 import time
 import requests
-from . import battery, config, gemini, history as hist, wifi
+from . import battery, config, gemini, history as hist, settings, wifi
+from .live import Live
 from .brain import Brain, time_of_day, trim_words, written
 from .camera import Camera
 from .memory import Memory, Faces
@@ -33,11 +34,14 @@ class Tony:
         self.photos = Photos()
         self.wifi = wifi.Wifi()
         self.brain = Brain(self.memory)
+        self.default_character = self.brain.character
+        self.apply_settings(settings.apply())
         self.faces = None
         self.publish = lambda e: None
         self.quit = threading.Event()
         self.last_heard = ""
         self.last_said = ""
+        self.listen_asked = threading.Event()    # POST /listen: start a conversation as the wake word would
         self.last_wake = 0.0
         self.volts = None
         self.volt_history = []
@@ -367,28 +371,92 @@ class Tony:
             return
         stop = threading.Event()
 
+        calm = self.presenting
+
         def job():
             try:
-                self.motion.talk(stop)
+                self.motion.talk(stop, calm)
             except Exception as e:
                 self.event("error", "movement while talking failed: %s" % e)
         thread = threading.Thread(target=job, daemon=True)
         self._talk = (stop, thread)
         thread.start()
 
+    # ---------- settings ----------
+    def apply_settings(self, data):
+        self.presenting = bool(data.get("presenting"))
+        self.brain.presenting = self.presenting
+        self.brain.character = data.get("character") or self.default_character
+
+    def change_settings(self, changes):
+        data = settings.save(changes)
+        self.apply_settings(data)
+        self.event("settings", "changed: %s" % ", ".join(sorted(changes)))
+        return data
+
+    def set_presenting(self, on):
+        if on != self.presenting:
+            self.change_settings({"presenting": bool(on)})
+
+    # ---------- things a conversation can ask for ----------
+    def photo(self):
+        j = self.camera.jpeg()
+        if not j:
+            return "Your camera is not giving a picture right now."
+        path, uploaded = self.photos.take_and_back_up(j, "Photo taken by E2")
+        self.event("photo", ("uploaded " if uploaded else "saved on the robot ") + os.path.basename(path))
+        return "You took the photo." if uploaded else "You took the photo. It is only saved on you, not in Google Photos."
+
+    def keep_fact(self, fact):
+        if fact and self.brain.who and self.memory.may_remember(self.brain.who):
+            self.memory.add_fact(self.brain.who, fact)
+            return "You will remember it."
+        return "You only keep notes for Iwan, and you have not been told this is him."
+
+    def gestures(self, what):
+        """Looks and waves. Returns False if the body would not."""
+        if self.level() in ("critical", "stop"):
+            return False
+        try:
+            if what == ["wave"]:
+                return self.motion.wave()
+            return all([self.motion.do(g, hold=0.4, ms=700) for g in what])
+        except Exception as e:
+            self.event("error", "movement failed: %s" % e)
+            return False
+
+    def local_command(self, text):
+        """The few spoken commands E2 acts on himself in a live conversation; the rest is Gemini's job."""
+        kind, arg = self.brain.classify(text)
+        if kind == "charged":
+            self.ledger.charged(); self.battery_notice = ""
+            self.event("battery", "charge confirmed by voice; run time since charge set to 0")
+        elif kind == "quiet":
+            self.voice.muted = True
+        elif kind == "talk":
+            self.voice.muted = False
+        elif kind == "presenting":
+            self.set_presenting(arg)
+        elif kind == "name":
+            self.brain.who = self.memory.canonical(arg)
+        elif kind == "enrol" and self.brain.who and self.memory.may_remember(self.brain.who):
+            threading.Thread(target=self.enrol_face, args=(self.brain.who,), daemon=True).start()
+
+    def remember_later(self, lines):
+        def job():
+            try:
+                self.brain.remember_chat(lines)
+            except Exception as e:
+                self.event("error", "could not remember the chat: %s" % e)
+        if lines:
+            threading.Thread(target=job, daemon=True).start()
+
     def move(self, what):
         """A movement asked for by voice. It says it first, then moves, so the two never fight over the body."""
         if self.level() in ("critical", "stop"):
             self.say("I am too sleepy to move. My battery is tiny."); return
         self.say(random.choice(("Okay! Watch me!", "Ooh, yes! Look!", "Here I go!")))
-        try:
-            if what == ["wave"]:
-                ok = self.motion.wave()
-            else:
-                ok = all([self.motion.do(g, hold=0.4, ms=700) for g in what])
-        except Exception as e:
-            self.event("error", "movement failed: %s" % e); ok = False
-        if not ok:
+        if not self.gestures(what):
             self.say("Uh oh. My body will not do that right now.")
 
     def emergency_stop(self, why):
@@ -601,7 +669,17 @@ class Tony:
         self.state = "listening"
         self.last_wake = time.monotonic()
         self.event("wake", "wake word heard")
+        self.voice.shut_up()
         self.voice.chime()
+        if config.LIVE_ENABLED:
+            threading.Thread(target=self.identify, daemon=True).start()
+            live = Live(self)
+            self.state = "listening"
+            if live.run():
+                self.remember_later(live.lines)
+                self.last_activity = time.monotonic()
+                self.state = "idle"
+                return
         # Start listening at once. Face recognition takes seconds, and doing it first made Tony deaf to the first words.
         threading.Thread(target=self.identify, daemon=True).start()
         self.brain.reset()
@@ -624,6 +702,7 @@ class Tony:
             self.state = "thinking"
             if not self.handle(text):
                 break
+        self.remember_later([("grown-up" if role == "user" else "E2", t) for role, t in self.brain.history])
         self.state = "idle"
 
     def handle(self, text):
@@ -642,6 +721,9 @@ class Tony:
             self.voice.muted = False; self.say("Peekaboo! I am back!"); return True
         if kind == "bye":
             self.say("Okay, bye bye!"); return False
+        if kind == "presenting":
+            self.set_presenting(arg)
+            self.say("Okay. I will be very good." if arg else "Yay! Playtime!"); return True
         if kind == "photo":
             j = self.camera.jpeg()
             if not j:
@@ -720,10 +802,11 @@ class Tony:
             if (config.SLEEP_ENABLED and not self.asleep and self.state == "idle"
                     and time.monotonic() - self.last_activity > config.SLEEP_AFTER_SECONDS):
                 self.go_to_sleep()
-            if self.voice.wait_for_wake(1.0):
+            if self.voice.wait_for_wake(1.0) or self.listen_asked.is_set():
+                self.listen_asked.clear()
                 self.converse()
                 next_fidget = time.monotonic() + random.uniform(config.FIDGET_MIN_SECONDS, config.FIDGET_MAX_SECONDS)
-            elif time.monotonic() >= next_fidget and not self.asleep:
+            elif time.monotonic() >= next_fidget and not self.asleep and not self.presenting:
                 if lvl in ("ok", "low", "unknown"):
                     try:
                         if self.motion.fidget():

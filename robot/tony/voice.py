@@ -18,6 +18,8 @@ class Voice:
         self.lock = threading.Lock()
         self.last_info = {}             # what the last listen() saw, for the log: result, loudest level, seconds spoken
         self.on_play = lambda playing: None   # told when the sound of a sentence starts and ends, so the body can move with it
+        self.kws_lock = threading.Lock()      # the wake-word module is read by one thread at a time
+        self.interrupted = False              # the last sentence was cut off with the wake word
 
     # --- wake word ---
     def _open_kws(self):
@@ -26,6 +28,34 @@ class Voice:
         self._kws = awake.WonderEchoPro(config.WAKE_PORT)
         self._kws.start()
 
+    def heard_wake_word(self):
+        """A quick look, without waiting, for use while he is talking."""
+        if self._kws is None:
+            return False
+        try:
+            with self.kws_lock:
+                return bool(self._kws.wakeup())
+        except Exception as e:
+            print("[voice] wake device problem: %s" % e, flush=True)
+            return False
+
+    def flush_wake(self):
+        """Forget a wake word heard before now."""
+        if self._kws is not None:
+            try:
+                with self.kws_lock:
+                    self._kws.start()
+            except Exception as e:
+                print("[voice] wake device problem: %s" % e, flush=True)
+
+    def _listen_for_interrupt(self, done):
+        self.flush_wake()
+        while not done.wait(0.05):
+            if self.heard_wake_word():
+                self.interrupted = True
+                self.shut_up()
+                return
+
     def wait_for_wake(self, timeout=1.0):
         """True if the wake word was heard within timeout seconds."""
         end = time.time() + timeout
@@ -33,7 +63,9 @@ class Voice:
             try:
                 if self._kws is None:
                     self._open_kws()
-                if self._kws.wakeup():
+                with self.kws_lock:
+                    heard = self._kws.wakeup()
+                if heard:
                     return True
             except Exception as e:
                 print("[voice] wake device problem, reopening: %s" % e, flush=True)
@@ -83,11 +115,15 @@ class Voice:
             except (gemini.GeminiError, StopIteration) as e:
                 print("[TTS ERROR] %s" % e, flush=True)
                 return False
-        self.speaking = True
+        self.speaking, self.interrupted = True, False
+        done = threading.Event()
+        if self._kws is not None:
+            threading.Thread(target=self._listen_for_interrupt, args=(done,), daemon=True).start()
         try:
             self.on_play(True)
             self._play_pcm(pcm, config.TTS_RATE)
         finally:
+            done.set()
             self.speaking = False
             self.on_play(False)
         return True

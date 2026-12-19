@@ -17,6 +17,17 @@ TTS_RATE = 24000
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 GEMINI_STREAM_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
 
+# Live conversation (see live.py). TONY_LIVE=0 goes back to the turn-by-turn way, which is also the fallback.
+LIVE_ENABLED = os.environ.get("TONY_LIVE", "1") != "0"
+LIVE_MODEL = os.environ.get("TONY_LIVE_MODEL", "gemini-live-1")
+LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+LIVE_SILENCE_MS = int(os.environ.get("TONY_LIVE_SILENCE_MS", "700"))        # a pause this long ends your turn
+LIVE_MIC_GAIN = float(os.environ.get("TONY_LIVE_MIC_GAIN", "4"))            # the microphone is quiet: speech reaches about 0.04 of full
+LIVE_TAIL_SECONDS = 0.4            # after he stops talking, his voice still rings in the microphone this long
+LIVE_FRAME_SECONDS = 2.0           # a camera picture this often while he is listening
+LIVE_MAX_SECONDS = 600             # no conversation is longer than this
+PRESENTING_FOLLOWUP_SECONDS = 10.0 # in presenting mode he stops listening sooner
+
 # Listening (same defaults as the vendor-side adapter that already works)
 ASR_THRESHOLD = float(os.environ.get("ASR_SILENCE_THRESHOLD", "0.02"))
 ASR_SILENCE_SECONDS = float(os.environ.get("ASR_SILENCE_DURATION", "1.6"))   # a pause this long ends your turn; longer than normal on purpose, he does not cut in
