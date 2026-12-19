@@ -6,6 +6,12 @@ An Android app is included. It is an optional dashboard: live camera, battery an
 
 ![The app's first screen](docs/guide/img/connect-screen.png)
 
+## Before you buy
+
+**The camera is too poor for photos and video. It is a basic 640×480 camera with no focus setting in software. E2 also misjudges what he sees. If this is your main purpose, do not buy.**
+
+Other limits are in [Safety and limits](docs/guide/11-safety-and-limits.md).
+
 ## Build one yourself
 
 The guide starts from zero. You do not need to know Android programming, and you do not need to use Claude or any AI coding tool. It has diagrams and real screenshots.

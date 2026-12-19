@@ -89,6 +89,7 @@ How to update safely: take a full SD-card image first (see [guide chapter 11](gu
 | M18 | **Dances in the app.** The factory has four dances with music, started only by voice or by its own app. | A dance is the best way to show a class what the robot can do. | **Fixed here.** The app has a Dance button. E2 runs one dance once, only when he stands still, is idle and has enough battery. Stop ends it, and so does a fall. |
 | M19 | **A log that does not hold secrets.** The factory Wi-Fi settings service prints the Wi-Fi password into the system log. | Anyone who can read the log learns the password. | **Open.** Turning the service off (S1) stops it. |
 | M20 | **A power switch you can reach.** The sensor cables lie over the power switch and hide it. | A person must find the switch quickly, to turn the robot on, and to turn it off when something goes wrong. Moving the cables by hand also risks pulling a connector. | **Open.** It is how the hardware is put together, so software cannot fix it. The switch belongs in a place that cables cannot cover. Shut the robot down from the app first, then move the cables gently to reach the switch. |
+| M21 | **A camera good enough for photos and video.** The camera is a basic 640×480 camera with no focus setting in software. The picture is soft, also after the lens is cleaned. | E2 misjudges what he sees, and his photos are not worth keeping. If photos or video are your main purpose, do not buy. | **Open.** It is the hardware. A better camera, or a lens that can be focused, would be needed. |
 
 ---
 
