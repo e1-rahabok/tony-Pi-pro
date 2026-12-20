@@ -12,6 +12,8 @@ An Android app is included. It is an optional dashboard: live camera, battery an
 
 **E2 needs the internet to hear, think and talk. With no network, or a weak Wi-Fi signal, he does not answer. He says that he cannot reach the network, but he has no light or screen that shows it.**
 
+**Its Wi-Fi is outdated and weak. It is Wi-Fi 5 with one small antenna: no Wi-Fi 6, 6E or 7. It needs to be near your router or an access point.**
+
 Other limits are in [Safety and limits](docs/guide/11-safety-and-limits.md).
 
 ## Build one yourself
