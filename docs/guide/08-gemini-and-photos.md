@@ -16,15 +16,15 @@ flowchart TB
 
 ## Part A. Gemini
 
-**Gemini** is Google's AI. E2 uses it for three jobs.
+**Gemini** is Google's AI. E2 uses it for these jobs.
 
 | Job | Model used |
 |---|---|
-| Understand speech | `gemini-3.5-flash-lite` (audio in) |
-| Look at the camera and think | `gemini-3.5-flash-lite` |
-| Speak the answer | `gemini-3.8-flash-lite-tts`, voice "Leda" (live voice uses `gemini-live-1`) |
+| Talk back and forth, after "Hey E2" | `gemini-live-1` |
+| Understand typed messages, look at the camera and think | `gemini-3.5-flash-lite` |
+| Speak a sentence | `gemini-3.8-flash-lite-tts`, voice "Leda" |
 
-**Google limits how much each model may speak in a day.** The limit can be small (100 sentences for the speech model, seen on a paid account). When it is used up, E2 uses `gemini-3.1-flash-tts-preview`, which has its own limit and which Google switches off on 30 January 2027. Live voice is a different model, so conversations are not affected. See your limits at <https://aistudio.google.com/rate-limit>.
+**Each model has its own daily limit.** The speech model's limit is small. When it is used up, E2 uses `gemini-3.1-flash-tts-preview`, which has its own limit and which Google switches off on 30 January 2027. Prices, limits and Google's links are in [gemini.md](../gemini.md).
 
 A **model** is one version of the AI. Model names change. If a model stops working, do this:
 
@@ -57,7 +57,7 @@ A common mistake is to pay in one project while the key belongs to another. The 
 
 ### Cost
 
-Light use costs little. Each exchange uses one speech-to-text call and one text-to-speech call. Sometimes it also sends a picture. Check the usage page in AI Studio during your first week. Keep checking it if the robot listens in a busy room.
+Light use costs little: the daily limits stop you before the money does. See [gemini.md](../gemini.md). Check the usage page in AI Studio during your first week. Keep checking it if the robot listens in a busy room.
 
 ## Part B. Google Photos
 

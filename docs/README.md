@@ -17,6 +17,7 @@ Every page describes how things are now. There is no history here.
 |---|---|
 | [design.md](design.md) | How E2 and the app are designed, and the rules they follow: speaking, moving, battery, power loss, network, privacy, safety. |
 | [robot-interfaces.md](robot-interfaces.md) | The robot's network protocol: discovery, control, video, power, and E2's status feed. |
+| [gemini.md](gemini.md) | **Google Gemini for developers:** the models, prices, limits and traps, with links to Google. |
 | [robot-gemini-setup.md](robot-gemini-setup.md) | How the robot runs Google Gemini, where the files are, and how to operate it. |
 | [security.md](security.md) | **What is exposed, where the secrets are, and what we did and did not check.** It does not promise the code is safe. |
 | [testing.md](testing.md) | The automated tests, the pretend robot, and the manual test plan for the real robot. |
