@@ -28,6 +28,7 @@ The Gradle project is at the repository root: `:core` (Kotlin with no Android co
 ## Rules
 
 - **Commit directly to `main`, then push. Every time.** No pull requests. The owner is the only user. Merge any other branch into `main`.
+- **Write down every bug**, also our own, in `docs/issues.md`: what went wrong, how we know, and how to avoid it. Details for a private report to the robot's maker (serial number, addresses, logs) go in `private/`, which git ignores, and to the owner's Google Drive. Never to GitHub.
 - **Commit author:** `Iwan Ang <iwan.ang@gmail.com>`.
 - **Keep private details out of the repository.** This covers code, tests, docs, screenshots and commit messages. The repository is public.
   - Never commit keys, tokens or passwords of any kind.
