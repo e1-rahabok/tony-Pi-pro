@@ -57,7 +57,7 @@ Camera pictures and the text of the conversation also cost money. In a live conv
 
 Limits count **per project**, not per key. A second key in the same project gives you nothing more. Daily limits start again at **midnight US Pacific time** ([rate limits](https://aistudio.google.com/docs/rate-limits)). Google does not publish the limit of every model. See yours at <https://aistudio.google.com/rate-limit>.
 
-**The Gemini app subscription is a different product.** Google AI Pro or Ultra does not change your API limits. It does include some Google Cloud credit each month ($10 for Pro) that can pay for the API, if you claim it in AI Studio ([Google AI plans](https://aistudio.google.com/docs/google-ai-plans)).
+**The Gemini app is a third way to talk, and a different product.** It is the chat app on your phone, paid by a subscription (Google AI Plus, Pro or Ultra). Your robot cannot use that subscription's allowance, and the subscription does not change your API limits. Pro and Ultra include some Google Cloud credit each month ($10 for Pro) that can pay for the API, if you claim it in AI Studio. **Plus includes none** ([Google AI plans](https://aistudio.google.com/docs/google-ai-plans)).
 
 ## Limitations to design for
 
