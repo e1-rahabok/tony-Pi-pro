@@ -90,7 +90,7 @@ flowchart TB
   - It knows how to move the servos. It can run actions such as "stand up" or "wave".
   - We do **not** copy or change its source (its program code).
   - We call it like a library (ready-made code), over a local network door.
-  - We added three small patches (small changes), for battery, power and small head and body moves. They are kept in `robot-patches/`.
+  - We added small patches (small changes), for battery, power, the motors' voltage and small head and body moves. They are kept in `robot-patches/`.
 - **E2's program** (`tony.service`) is ours.
   - It is written in Python (a programming language) and is in `robot/tony/`.
   - It decides *when* to move, speak, sleep and shut down.

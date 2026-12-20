@@ -57,7 +57,7 @@ We did **not** write the robot's software from nothing. The factory software (th
 | **Safe updates** | New code is copied to a new folder and checked. Then one rename puts it in place. The memory database uses safe-write settings. | A power cut during an update must not break the robot. |
 | **Timers that ignore the clock** | All timers use a kind of stopwatch that cannot jump. | The robot has no clock chip (a part that keeps time without power). After a long power-off, the network corrected the time by hours. That made the battery estimate show 0 %. See [chapter 10](10-troubleshooting.md). |
 | **Status feed** (port 9040) | A small web service (a program that answers over the network). It gives status, the chat history, a camera view and a few buttons. A port is a numbered entry point. | The app and any web browser can read what E2 is doing. |
-| **Small patches to the factory software** | A patch is a small change to a program. We added `GetBattery`, `Shutdown`, `Reboot` and a command to move the head. The patches are kept in `robot-patches/`. | The factory software had no way to do these. |
+| **Small patches to the factory software** | A patch is a small change to a program. We added `GetBattery`, `Shutdown`, `Reboot`, a command to move the head and arms, and a command to read the motors' voltage. The patches are kept in `robot-patches/`. | The factory software had no way to do these. |
 
 ### Why the robot's battery number cannot be trusted
 

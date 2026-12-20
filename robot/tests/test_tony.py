@@ -5,13 +5,14 @@ os.environ["TONY_DATA"] = tempfile.mkdtemp()
 os.environ["TONY_LIVE"] = "0"          # the turn-by-turn way, unless a test builds a live conversation itself
 os.environ["TONY_LOCATION"] = "0"        # nor the internet
 os.environ["TONY_HEY_E2"] = "0"          # no real microphone in tests
-from tony import live, settings, battery, brain, choreography, config, gemini, history as hist, memory, motion, photos, voice as voice_mod, wakephrase, where, wifi, main as tmain
+from tony import live, settings, battery, brain, charger, choreography, config, gemini, history as hist, memory, motion, photos, voice as voice_mod, wakephrase, where, wifi, main as tmain
 
 _orig_tony_init = tmain.Tony.__init__
 def _fresh_init(self, *a, **k):
     """Every Tony() in a test starts with no battery record, so one test cannot change another."""
-    try: os.remove(os.path.join(config.DATA_DIR, "battery_state.json"))
-    except OSError: pass
+    for name in ("battery_state.json", "charger.json"):
+        try: os.remove(os.path.join(config.DATA_DIR, name))
+        except OSError: pass
     _orig_tony_init(self, *a, **k)
 tmain.Tony.__init__ = _fresh_init
 
@@ -238,6 +239,96 @@ class BatteryWordsTests(unittest.TestCase):
         for part in ("I think", "3 minutes", "I am charged"):
             self.assertIn(part, said)
         self.assertEqual(brain.Brain(None, "x").classify("I am charged")[0], "charged")
+
+
+class ChargerTests(unittest.TestCase):
+    def feed(self, c, volts, start, count=3, quiet=True):
+        return [c.add(start + 2 * i, volts, quiet) for i in range(count)], start + 2 * count
+
+    def test_a_jump_up_is_the_cable_going_in_and_down_is_coming_out(self):
+        c = charger.Charger()
+        news, t = self.feed(c, 12.34, 0)
+        self.assertEqual(news, [None, None, None]); self.assertFalse(c.charging)
+        news, t = self.feed(c, 12.63, t)
+        self.assertEqual(news, [None, None, "in"]); self.assertTrue(c.charging)
+        news, t = self.feed(c, 12.34, t)
+        self.assertEqual(news, [None, None, "out"]); self.assertFalse(c.charging)
+
+    def test_a_cable_that_was_in_at_switch_on_is_seen_only_when_it_comes_out(self):
+        c = charger.Charger()
+        _, t = self.feed(c, 12.63, 0)
+        self.assertFalse(c.charging)
+        news, t = self.feed(c, 12.34, t)
+        self.assertEqual(news[-1], "out")
+
+    def test_moving_drifting_and_noise_are_not_the_cable(self):
+        c = charger.Charger()
+        _, t = self.feed(c, 12.55, 0)
+        news, t = self.feed(c, 12.05, t, quiet=False)                # legs moving
+        self.assertEqual(news, [None, None, None])
+        news, t = self.feed(c, 12.53, t)
+        self.assertEqual(news, [None, None, None])
+        for i in range(100):                                          # slowly running down
+            self.assertIsNone(c.add(t + 2 * i, 12.53 - 0.004 * i))
+
+    def test_levels_far_apart_in_time_are_not_compared(self):
+        c = charger.Charger()
+        self.feed(c, 12.30, 0)
+        news, _ = self.feed(c, 12.60, 1000)
+        self.assertEqual(news, [None, None, None]); self.assertFalse(c.charging)
+
+    def test_a_falling_voltage_ends_charging_when_the_unplug_was_missed(self):
+        c = charger.Charger()
+        _, t = self.feed(c, 12.30, 0); _, t = self.feed(c, 12.60, t)
+        seen = [c.add(t + 2 * i, 12.60 - 0.01 * i) for i in range(40)]
+        self.assertIn("faded", seen); self.assertFalse(c.charging)
+
+    def test_a_restart_remembers_the_cable(self):
+        path = os.path.join(config.DATA_DIR, "charger-test.json")
+        c = charger.Charger(path)
+        _, t = self.feed(c, 12.30, 0); self.feed(c, 12.60, t)
+        again = charger.Charger(path); self.feed(again, 12.61, 0)
+        self.assertTrue(again.charging)
+        unplugged = charger.Charger(path); self.feed(unplugged, 12.31, 0)
+        self.assertFalse(unplugged.charging); self.assertFalse(os.path.exists(path))
+
+    def test_on_the_cable_there_is_no_warning_and_run_time_comes_back(self):
+        t = tmain.Tony(); t.say = mock.Mock(); t.event = mock.Mock()
+        t.ledger.run_seconds = t.ledger.budget_s                      # the count says empty
+        self.assertEqual(t.level(), "stop")
+        t.charger.charging = True
+        self.assertEqual(t.battery_gate(), "ok"); self.assertFalse(t.maybe_shutdown_empty(t.battery_gate()))
+        self.assertTrue(t.battery_info()["charging"]); self.assertIsNone(t.battery_info()["minutes_left"])
+        before = t.ledger.run_seconds
+        t.ledger.recharge(10, config.CHARGE_CREDIT)
+        self.assertAlmostEqual(before - t.ledger.run_seconds, 10 * config.CHARGE_CREDIT)
+
+    def test_he_says_when_the_cable_moves_but_not_asleep_or_presenting(self):
+        t = tmain.Tony(); t.say = mock.Mock()
+        for news in ("in", "out"):
+            t.charge_news = news; t.tell_charger_news()
+        self.assertEqual(t.say.call_count, 2)
+        t.asleep = True; t.charge_news = "in"; t.tell_charger_news()
+        t.asleep = False; t.presenting = True; t.charge_news = "in"; t.tell_charger_news()
+        self.assertEqual(t.say.call_count, 2)
+
+    def test_he_reads_the_voltage_only_when_still(self):
+        t = tmain.Tony(); t.motion = mock.Mock(last_move=-1e9); t.motion.volts.return_value = 12.4; t.event = mock.Mock()
+        t.state = "speaking"; t.watch_charger(); t.motion.volts.assert_not_called()
+        t.state = "idle"; t.motion.last_move = time.monotonic(); t.watch_charger(); t.motion.volts.assert_not_called()
+        t.motion.last_move = -1e9; t.watch_charger(); t.motion.volts.assert_called_once()
+
+    def test_only_arm_and_leg_commands_count_as_moving(self):
+        m = motion.Motion("http://127.0.0.1:1/")
+        for method, params in (("TonyPose", ({"head": {"yaw": 10}},)), ("TonyNeutral", (800, True)), ("TonyVolts", ())):
+            with self.assertRaises(motion.RpcError):
+                m._rpc(method, *params)
+            self.assertLess(m.last_move, 0)
+        with self.assertRaises(motion.RpcError):
+            m._rpc("TonyPose", {"arms": {"14": 20}})
+        self.assertGreater(m.last_move, 0)
+        m.last_error = "kept"
+        self.assertIsNone(m.volts()); self.assertEqual(m.last_error, "kept")
 
 
 class WeakAccessPointTests(unittest.TestCase):

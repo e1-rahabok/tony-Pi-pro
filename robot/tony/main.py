@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 import requests
-from . import battery, config, gemini, history as hist, settings, wifi
+from . import battery, charger, config, gemini, history as hist, settings, wifi
 from .live import Live
 from .brain import Brain, time_of_day, trim_words, written
 from .camera import Camera
@@ -51,6 +51,8 @@ class Tony:
         self.volts = None
         self.volt_history = []
         self.tracker = battery.Tracker()
+        self.charger = charger.Charger(os.path.join(config.DATA_DIR, "charger.json"))
+        self.charge_news = None             # "in" or "out": the cable moved and he has not said so yet
         self.ledger = battery.Ledger()      # run time since the last charge, kept in a file across restarts
         try:
             self.history = hist.History()   # samples, events and runs, kept on the robot for the app's charts
@@ -144,6 +146,27 @@ class Tony:
             self.event("battery", "count said %d%%, the board's %.2f V says about %d%%: using the voltage" % (round(before), self.volts, round(raised)))
         return raised
 
+    def watch_charger(self):
+        """Read the motors' supply voltage while he is still and quiet, and notice the cable going in or out."""
+        last_move = getattr(self.motion, "last_move", 0.0)
+        quiet = (self.state == "idle" and not self.performing and
+                 time.monotonic() - last_move >= config.CHARGE_SETTLE_SECONDS)
+        volts = self.motion.volts() if quiet else None
+        news = self.charger.add(time.monotonic(), volts, quiet)
+        if not news:
+            return
+        words = {"in": "the charger cable went in", "out": "the charger cable came out",
+                 "faded": "the voltage has fallen, so he is not being charged"}[news]
+        self.event("battery", "%s (%.2f V at the motors)" % (words, self.charger.volts))
+        if news == "in":
+            self.battery_notice = ""; self.stop_since = None
+        self.charge_news = news if news in ("in", "out") else None
+
+    def tell_charger_news(self):
+        news, self.charge_news = self.charge_news, None
+        if news and not self.asleep and not self.presenting:
+            self.say({"in": "Yum! I am charging now.", "out": "Okay, my cable is out."}[news])
+
     def pct(self):
         """Battery percent: from the board only when its sensor is trusted, otherwise the run-time estimate."""
         if config.BATTERY_SENSOR_TRUSTED:
@@ -151,6 +174,8 @@ class Tony:
         return self.ledger.percent()
 
     def level(self):
+        if self.charger.charging:            # on the cable he has nothing to warn about
+            return "ok"
         return battery.level_from_percent(self.pct())
 
     def pct_text(self):
@@ -172,9 +197,12 @@ class Tony:
             measured, charging = self.tracker.measured, self.tracker.charging
         else:
             minutes = self.ledger.minutes_left()
-            measured = charging = False
+            measured, charging = False, self.charger.charging
+            if charging:
+                minutes = None
         return {"percent": None if pct is None else int(round(pct)), "minutes_left": minutes,
                 "minutes_measured": measured, "charging": charging,
+                "motor_volts": round(self.charger.volts, 2) if self.charger.volts else None,
                 "level": self.level(),
                 "source": "board" if config.BATTERY_SENSOR_TRUSTED else "run-time estimate",
                 "confirmed": self.ledger.confirmed, "needs_check": self.ledger.needs_check, "run_minutes": self.ledger.run_minutes(),
@@ -282,7 +310,13 @@ class Tony:
         last, n = time.monotonic(), 0
         while not self.quit.is_set():
             now = time.monotonic()
-            self.ledger.add(now - last, self.battery_weight()); last = now          # run time since the last charge, saved to a file every 30 s
+            if self.charger.charging:
+                self.ledger.recharge(now - last, config.CHARGE_CREDIT)
+            else:
+                self.ledger.add(now - last, self.battery_weight())          # run time since the last charge, saved to a file every 30 s
+            last = now
+            if n % config.CHARGE_SAMPLE_SECONDS == 0:
+                self.watch_charger()
             self.check_clock()
             if n % config.HISTORY_SAMPLE_SECONDS == 0:
                 self.record_sample()
@@ -891,6 +925,7 @@ class Tony:
         next_fidget = time.monotonic() + random.uniform(config.FIDGET_MIN_SECONDS, config.FIDGET_MAX_SECONDS)
         while not self.quit.is_set():
             lvl = self.battery_gate()
+            self.tell_charger_news()
             if self.performing:                     # dancing: the music would set off the wake word, and a lean is not a fall
                 time.sleep(0.5)
                 continue

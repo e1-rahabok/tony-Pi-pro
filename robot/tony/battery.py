@@ -165,6 +165,14 @@ class Ledger:
             if time.monotonic() - self.last_save >= 30:
                 self.save(clean=False)
 
+    def recharge(self, seconds, credit):
+        """He is on the charger: give run time back, slowly. How fast he charges is not measured, so this is a guess too."""
+        if 0 < seconds < 30:
+            with self.lock:
+                self.run_seconds = max(0.0, self.run_seconds - seconds * credit)
+            if time.monotonic() - self.last_save >= 30:
+                self.save(clean=False)
+
     def charged(self):
         """Somebody says the pack was fully charged."""
         with self.lock:

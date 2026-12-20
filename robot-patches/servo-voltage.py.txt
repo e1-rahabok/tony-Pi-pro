@@ -1,0 +1,37 @@
+# Motor supply voltage for the robot's RPCServer.py (our own code, not vendor code).
+# Paste the block below into /home/pi/TonyPi/RPCServer.py right after the TonyImu method (it needs
+# the Tony motion block for _TONY_STAND), then run: sudo systemctl restart tonypi.service
+# Described in docs/robot-interfaces.md, method TonyVolts.
+
+# ---- Motor supply voltage, added for E2 (our own code, not vendor code) ----
+# The motors are fed from the battery, and each one can report the voltage it gets. That number
+# follows the charger; board.get_battery() does not. The read has a time limit of its own, because
+# the SDK's read waits for ever when an answer is lost.
+import queue as _tony_queue
+import struct as _tony_struct
+
+
+@dispatcher.add_method
+def TonyVolts(servo_id=1):
+    """(True, millivolts, 'TonyVolts') or (False, reason, 'TonyVolts'). It reads; it never moves."""
+    b = ctl.board
+    servo_id = int(servo_id)
+    if servo_id not in _TONY_STAND:
+        return (False, 'no such motor', 'TonyVolts')
+    if not b.enable_recv:
+        return (False, 'reception is off', 'TonyVolts')
+    if not b.servo_read_lock.acquire(timeout=0.5):
+        return (False, 'the line to the motors is busy', 'TonyVolts')
+    try:
+        while not b.bus_servo_queue.empty():          # drop an old answer
+            b.bus_servo_queue.get_nowait()
+        b.buf_write(rrc.PacketFunction.PACKET_FUNC_BUS_SERVO, [0x07, servo_id])
+        data = b.bus_servo_queue.get(timeout=0.3)
+        sid, cmd, success, millivolts = _tony_struct.unpack("<BBbH", data)
+    except (_tony_queue.Empty, _tony_struct.error):
+        return (False, 'no answer from the motor', 'TonyVolts')
+    finally:
+        b.servo_read_lock.release()
+    if sid != servo_id or cmd != 0x07 or success != 0:
+        return (False, 'bad answer from the motor', 'TonyVolts')
+    return (True, millivolts, 'TonyVolts')

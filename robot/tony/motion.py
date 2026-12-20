@@ -74,8 +74,13 @@ class Motion:
         self.singing = False
         self.stepping = False              # one of the short action files is running
         self.last_step = -1e9
+        self.last_move = -1e9              # when arms or legs were last told to move (for reading the voltage at rest)
 
     def _rpc(self, method, *params):
+        if (method in ("RunAction", "SingAndDance")
+                or (method == "TonyNeutral" and not (len(params) > 1 and params[1]))
+                or (method == "TonyPose" and params and (params[0].get("arms") or params[0].get("legs")))):
+            self.last_move = time.monotonic()
         body = {"jsonrpc": "2.0", "method": method, "params": list(params), "id": 1}
         try:
             r = requests.post(self.url, json=body, timeout=5, headers={"Connection": "close"})
@@ -89,6 +94,17 @@ class Motion:
         return res
 
     # --- state and safety ---
+    def volts(self):
+        """The voltage one motor gets from the battery, or None. A failed read is not a movement error."""
+        before = self.last_error
+        try:
+            res = self._rpc("TonyVolts")
+            v = res[1] / 1000.0 if res and res[0] else None
+        except (RpcError, TypeError, IndexError):
+            v = None
+        self.last_error = before
+        return v if v is not None and 5.0 <= v <= 16.0 else None
+
     def imu(self):
         try:
             res = self._rpc("TonyImu")

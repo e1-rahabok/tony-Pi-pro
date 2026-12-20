@@ -119,6 +119,12 @@ Two methods are added to the robot's `RPCServer.py`. They are not in the factory
 
 **The number does not follow the real battery** (see [issues](issues.md), B1). It is in raw board units, about 3045 per volt at a full pack, and it stays high when the pack is nearly empty. The app does not show a percentage from it. While E2 runs, the percentage is E2's own run-time estimate (see [design.md](design.md), Battery).
 
+## Motor voltage (our addition)
+
+`TonyVolts` is added by [`robot-patches/servo-voltage.py.txt`](../robot-patches/servo-voltage.py.txt). It takes an optional motor number (1 by default) and returns `[true, <millivolts>, "TonyVolts"]`, or `[false, <reason>, "TonyVolts"]`. It reads one motor and never moves it. The file on the robot has a backup beside it, `RPCServer.py.bak-volts`.
+
+The motors are fed from the battery, so this number follows the charger cable, which `GetBattery` does not. It drops while the motors work.
+
 ## Typed messages
 
 The factory chat agent only takes speech. Typed text goes through E2 instead (`POST /ask`, below), so the factory agent is not changed.

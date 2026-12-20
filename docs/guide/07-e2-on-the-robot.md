@@ -192,7 +192,9 @@ stateDiagram-v2
     ShuttingDown --> [*]: says goodbye, saves, powers off
 ```
 
-E2 does not shut down in the first minute after boot (start-up). He never shuts down while charging. A motor start can make the voltage drop for a short time. The 60-second wait stops this from causing a shutdown.
+E2 does not shut down in the first minute after boot (start-up). A motor start can make the voltage drop for a short time. The 3-minute wait stops this from causing a shutdown.
+
+**The charger cable.** Plug it in or pull it out while E2 is standing still, and within a few seconds he says "Yum! I am charging now" or "Okay, my cable is out". While he knows he is charging, he does not warn or shut down. He notices only the moment the cable moves. He does not see a cable that was already in when you switched him on.
 
 **The battery record.** The robot's own battery number is wrong. So E2 counts the minutes he has **run since the last charge**. A minute asleep counts less than a minute of talking, and a minute of moving counts more. He saves this count every 30 seconds, in a file on the robot (`battery_state.json`). So a restart or a power-off does not reset it. A restart must not set the estimate back to full, because the pack may be low. So **only a person can say the pack was charged**:
 

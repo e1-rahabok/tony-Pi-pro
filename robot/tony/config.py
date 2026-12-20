@@ -137,6 +137,16 @@ BATTERY_NOMINAL_MINUTES = float(os.environ.get("TONY_BATTERY_NOMINAL_MINUTES", "
 # that is not proof of a full-charge run time. Raise TONY_RUN_SHUTDOWN_MINUTES only after a measured run (full charge, display
 # read at boot and at the end).
 # Set TONY_BATTERY_SENSOR_TRUSTED=1 only after the board's number has been shown to follow the display.
+# The motors' supply voltage shows the charger cable going in (up) or out (down). Measured: 0.29 V each way, and within
+# 0.02 V when nothing changes. See docs/design.md, Battery.
+CHARGE_STEP_VOLTS = 0.18             # a jump this big is the cable
+CHARGE_STEADY_VOLTS = 0.08           # three readings this close count as one level
+CHARGE_FALL_VOLTS = 0.25             # this far under the best level: he is not being charged any more
+CHARGE_SAMPLE_SECONDS = 2
+CHARGE_SETTLE_SECONDS = 6            # wait this long after arms or legs move
+CHARGE_GAP_SECONDS = 120             # two levels further apart in time are not compared
+CHARGE_REMEMBER_SECONDS = 600        # after a restart of E2's service, remember the cable for this long
+CHARGE_CREDIT = 0.5                  # minutes of run time given back per minute on the cable (a guess: not measured)
 BATTERY_SENSOR_TRUSTED = os.environ.get("TONY_BATTERY_SENSOR_TRUSTED", "0") == "1"
 RUN_SHUTDOWN_MINUTES = float(os.environ.get("TONY_RUN_SHUTDOWN_MINUTES", "60"))
 # At start-up the board's voltage can only RAISE the run-time count, and only when it says the pack is this many points fuller.
