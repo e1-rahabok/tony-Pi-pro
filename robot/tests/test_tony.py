@@ -303,14 +303,14 @@ class ChargerTests(unittest.TestCase):
         t.ledger.recharge(10, config.CHARGE_CREDIT)
         self.assertAlmostEqual(before - t.ledger.run_seconds, 10 * config.CHARGE_CREDIT)
 
-    def test_he_says_when_the_cable_moves_but_not_asleep_or_presenting(self):
+    def test_he_says_when_the_cable_moves_even_asleep_but_not_presenting(self):
         t = tmain.Tony(); t.say = mock.Mock()
         for news in ("in", "out"):
             t.charge_news = news; t.tell_charger_news()
         self.assertEqual(t.say.call_count, 2)
         t.asleep = True; t.charge_news = "in"; t.tell_charger_news()
         t.asleep = False; t.presenting = True; t.charge_news = "in"; t.tell_charger_news()
-        self.assertEqual(t.say.call_count, 2)
+        self.assertEqual(t.say.call_count, 3)
 
     def test_he_reads_the_voltage_only_when_still(self):
         t = tmain.Tony(); t.motion = mock.Mock(last_move=-1e9); t.motion.volts.return_value = 12.4; t.event = mock.Mock()

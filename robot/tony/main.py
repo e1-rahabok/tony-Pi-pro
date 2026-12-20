@@ -164,7 +164,7 @@ class Tony:
 
     def tell_charger_news(self):
         news, self.charge_news = self.charge_news, None
-        if news and not self.asleep and not self.presenting:
+        if news and not self.presenting:          # asleep too: whoever moved the cable is right there
             self.say({"in": "Yum! I am charging now.", "out": "Okay, my cable is out."}[news])
 
     def pct(self):

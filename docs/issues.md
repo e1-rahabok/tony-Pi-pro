@@ -110,6 +110,7 @@ Written so that others who build on this robot do not repeat them.
 | E7 | **Silent when the day's speech was used up.** Each Google speech model makes only so many sentences a day. With both full, he said nothing at all: no greeting, no warning. Testing and restarts used them up. | Treat "no more today" like "no network": a saved sentence or beeps. Cache test audio. | **Fixed here.** Live conversation has its own limit and still works. |
 | E8 | **He says he will wave, and sometimes does not.** In live conversation the words and the movement are asked for separately. Seen once in a test; the same test passed when run again. | Check the movement itself in the test, not only the words. | **Open.** |
 | E9 | **"Walk over here" gets "Okay! Watch me!"** He cannot walk to you, so the words promise too much. An automated judge flagged the reply. | Answer a request he cannot do by saying what he can do. | **Open.** |
+| E10 | **He noticed the cable but said nothing.** He is usually asleep when someone plugs him in, and he was told to stay silent then. | Test a new sign in the state he is really in, not only awake. | **Fixed here:** he says it asleep too. |
 
 ---
 
