@@ -112,6 +112,7 @@ Written so that others who build on this robot do not repeat them.
 | E9 | **"Walk over here" gets "Okay! Watch me!"** He cannot walk to you, so the words promise too much. An automated judge flagged the reply. | Answer a request he cannot do by saying what he can do. | **Open.** |
 | E10 | **He noticed the cable but said nothing.** He is usually asleep when someone plugs him in, and he was told to stay silent then. | Test a new sign in the state he is really in, not only awake. | **Fixed here:** he says it asleep too. |
 | E11 | **The app gave the wrong advice about his voice.** It said Gemini was over its quota and to check the billing page, when the daily speech limit was used up. Paying does not lift that limit. | Say which limit it is and when it ends, from what the program knows. | **Fixed here:** the app shows that his voice is used up and when it comes back. |
+| E12 | **The app showed "Battery then: not read" after a session.** The record kept only the maker's battery reading, which is not used while E2 runs. | When a value has two sources, record the one that is on screen. | **Fixed here:** the record keeps E2's last battery figure. |
 
 ---
 

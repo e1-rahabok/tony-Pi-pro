@@ -28,6 +28,7 @@ import com.e1rahabok.tonypipro.core.TonyClient
 import com.e1rahabok.tonypipro.core.TonyHistoryJson
 import com.e1rahabok.tonypipro.core.TonyLine
 import com.e1rahabok.tonypipro.core.TonyStatus
+import com.e1rahabok.tonypipro.core.toState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -106,6 +107,7 @@ class RobotSession(private val app: Application) {
     /** Tony's own status feed (port 9040). Null while Tony is not running on the robot. */
     private val _tony = MutableStateFlow<TonyStatus?>(null)
     val tony: StateFlow<TonyStatus?> = _tony.asStateFlow()
+    private var lastTonyBattery: BatteryState? = null    // kept for the session record: E2 stops answering as he shuts down
 
     private val _tonyLines = MutableStateFlow<List<TonyLine>>(emptyList())
     val tonyLines: StateFlow<List<TonyLine>> = _tonyLines.asStateFlow()
@@ -155,7 +157,7 @@ class RobotSession(private val app: Application) {
     private fun endSession(how: String) {
         val start = sessionStart ?: return
         sessionStart = null
-        val b = _battery.value
+        val b = lastTonyBattery ?: _battery.value
         val record = SessionRecord(start, System.currentTimeMillis(), how, b?.percent, b?.estimated == true)
         prefs.edit()
             .putLong("sess_start", record.startedAt).putLong("sess_end", record.endedAt).putString("sess_how", how)
@@ -242,6 +244,7 @@ class RobotSession(private val app: Application) {
         connectionJobs += scope.launch { batteryLoop(newApi, controller) }
         connectionJobs += scope.launch { tonyLoop(robot.host) }
         sessionStart = System.currentTimeMillis()
+        lastTonyBattery = null
         _link.value = Link.Connected(robot)
         log("Control open to ${robot.name ?: robot.host} (${robot.host})")
     }
@@ -401,6 +404,7 @@ class RobotSession(private val app: Application) {
                 misses = 0
                 if (_tony.value == null) log("E2 is running on the robot")
                 _tony.value = status
+                status.battery.toState()?.let { lastTonyBattery = it }
                 _tonyLines.value = lines
                 if (System.currentTimeMillis() >= nextPrefetch) {
                     nextPrefetch = System.currentTimeMillis() + 10 * 60_000L
