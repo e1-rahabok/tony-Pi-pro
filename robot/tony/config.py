@@ -173,6 +173,7 @@ ROUTINE_DIR = os.path.join(DATA_DIR, "actions")
 WIFI_SEEK_SECONDS = int(os.environ.get("TONY_WIFI_SEEK_SECONDS", "10"))
 # With no link and no cable for this long, he says once that he needs the phone hotspot.
 WIFI_HELP_SECONDS = int(os.environ.get("TONY_WIFI_HELP_SECONDS", "60"))
+WIFI_HELP_REPEAT_SECONDS = int(os.environ.get("TONY_WIFI_HELP_REPEAT", "180"))   # he says it again this often while it lasts
 WIFI_IFACE = os.environ.get("TONY_WIFI_IFACE", "wlan0")
 WIFI_PROBE_SECONDS = int(os.environ.get("TONY_WIFI_PROBE_SECONDS", "15"))       # how often the gateway and internet checks run
 WIFI_REPAIR_AFTER_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_AFTER", "40"))   # a failed step must last this long before E2 joins again

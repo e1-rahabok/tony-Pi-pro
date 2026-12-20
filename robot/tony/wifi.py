@@ -10,6 +10,7 @@ The robot's vendor service wifi.service deletes ALL saved networks at every boot
 """
 import os
 import re
+import socket
 import subprocess
 import threading
 import time
@@ -350,8 +351,16 @@ def _tidy(text, secret):
         t = t.replace(secret, "***")
     return t[:160]
 
-SAY_NO_WIFI = "I cannot find a Wi-Fi I know. Please switch on your phone hotspot."
-SAY_NO_INTERNET = "I cannot reach the internet. Please switch on your phone hotspot."
+SAY_NO_WIFI = "I am awake, but I cannot reach the network. Please switch on your phone hotspot."
+SAY_NO_INTERNET = "I am awake, but I cannot reach the internet. Please bring me closer to the Wi-Fi, or switch on your phone hotspot."
+
+def reachable(timeout=4.0):
+    """Can Google be reached right now? Everything he thinks and says comes from there."""
+    try:
+        socket.create_connection(("generativelanguage.googleapis.com", 443), timeout).close()
+        return True
+    except OSError:
+        return False
 
 class Watch(threading.Thread):
     """Looks at the five Wi-Fi steps and acts, in this order:
@@ -362,7 +371,8 @@ class Watch(threading.Thread):
        and three times in ten minutes, so it can never make a bad link worse by hammering it.
     4. Joined to a network that does not work (no internet, no address or no router) and no cable: he tries the other saved networks
        that are in range, best first. One that reaches the internet is kept; otherwise he goes back.
-    5. If he still cannot work after WIFI_HELP_SECONDS and there is no cable, he says once that he needs the phone hotspot.
+    5. If he still cannot work after WIFI_HELP_SECONDS and there is no cable, he says so, and again every WIFI_HELP_REPEAT_SECONDS
+       (only once while presenting).
        Speech comes from the internet, so these sentences are saved on the robot while the internet works.
     "Internet reached" failing alone never causes a re-join of the same network: a hotel may need a web-page login."""
     LINK_FAILS = ("seen", "joined", "address_given", "gateway_reached")
@@ -373,6 +383,7 @@ class Watch(threading.Thread):
         self.down_since = None
         self.bad_since = None          # (failed step, since when)
         self.told = False
+        self.told_at = 0.0
         self.next_probe = 0.0
         self.next_seek = 0.0
         self.last_seek = ("", -1e9)    # (network name, when we last said so)
@@ -407,6 +418,7 @@ class Watch(threading.Thread):
             if s["steps"][-1]["ok"]:
                 self._keep_phrases(now)
             return
+        self.tony.network_trouble_at = time.monotonic()
         wired = w.wired_up()
         if self.bad_since is None or self.bad_since[0] != failed:
             self.bad_since = (failed, now)
@@ -424,11 +436,13 @@ class Watch(threading.Thread):
                 "internet_reached": config.WIFI_OTHER_AFTER_NO_INTERNET}.get(failed)
         if wait is not None and lasted >= wait and self._try_other(now):
             return
-        if now - self.down_since >= config.WIFI_HELP_SECONDS and not self.told:
-            self.told = True
-            self._say("no usable Wi-Fi (%s)" % s["summary"])
+        again = self.told and now - self.told_at >= config.WIFI_HELP_REPEAT_SECONDS and getattr(self.tony, "presenting", False) is not True
+        if now - self.down_since >= config.WIFI_HELP_SECONDS and (not self.told or again):
+            if not self.told:
+                self._say("no usable Wi-Fi (%s)" % s["summary"])
+            self.told, self.told_at = True, now
             try:
-                self.tony.voice.speak(SAY_NO_INTERNET if failed == "internet_reached" else SAY_NO_WIFI)
+                self.tony.voice.speak_offline(SAY_NO_INTERNET if failed == "internet_reached" else SAY_NO_WIFI)
             except Exception:
                 pass
 

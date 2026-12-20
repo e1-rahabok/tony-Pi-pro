@@ -30,6 +30,11 @@ class BatteryTests(unittest.TestCase):
         self.assertEqual(battery.level(10.98), "stop")         # 19.8 %
         self.assertEqual(battery.level(12.0), "ok"); self.assertEqual(battery.level(None), "unknown")
 
+def setUpModule():
+    """No test touches the real internet to learn whether it is there."""
+    p = mock.patch.object(wifi, "reachable", return_value=True); p.start(); unittest.addModuleCleanup(p.stop)
+
+
 class BrainTests(unittest.TestCase):
     def setUp(self):
         self.m = memory.Memory(os.path.join(tempfile.mkdtemp(), "t.db")); self.b = brain.Brain(self.m, "You are Tony.")
@@ -180,6 +185,36 @@ class OwnerFileTests(unittest.TestCase):
             self.assertIn("Likes green tea.", b.system_prompt())
 
 
+class NoNetworkTests(unittest.TestCase):
+    """He never just goes silent: with no network he still says so."""
+    def setUp(self):
+        self.t = tmain.Tony(); self.t.voice = mock.Mock(muted=False); self.t.voice.speak.return_value = False
+        self.t.event = mock.Mock()
+    def test_a_sentence_that_cannot_be_made_is_replaced_by_the_saved_one(self):
+        with mock.patch.object(wifi, "reachable", return_value=False):
+            self.t.say("Hello!"); self.t.say("Hello again!")
+        self.t.voice.speak_offline.assert_called_once()                       # not over and over
+        self.assertIn("cannot reach", self.t.voice.speak_offline.call_args[0][0])
+    def test_it_names_the_network_when_there_is_no_wifi(self):
+        self.t.wifi.last_steps = {"failed": "joined"}; self.t.tell_no_network()
+        self.assertEqual(self.t.voice.speak_offline.call_args[0][0], wifi.SAY_NO_WIFI)
+    def test_muted_or_merely_a_voice_fault_says_nothing_about_the_network(self):
+        with mock.patch.object(wifi, "reachable", return_value=True): self.t.say("Hello!")
+        self.t.voice.muted = True
+        with mock.patch.object(wifi, "reachable", return_value=False): self.t.say("Hello!")
+        self.t.voice.speak_offline.assert_not_called()
+    def test_a_saved_sentence_survives_a_voice_change_and_without_one_he_beeps(self):
+        v = voice_mod.Voice.__new__(voice_mod.Voice); v.muted = False; played = []
+        v._play_pcm = lambda pcm, rate: played.append(pcm)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d):
+            v.speak_offline("No network.")
+            with mock.patch.object(voice_mod.gemini, "synthesize", lambda text: iter([b"ab", b"cd"])):
+                self.assertTrue(v.keep("No network."))
+            with mock.patch.object(config, "TTS_VOICE", "Another"):
+                v.speak_offline("No network.")
+        self.assertEqual(played[0], voice_mod.sad_beeps()); self.assertEqual(played[1], b"abcd")
+
+
 class FakeSocket:
     """Gemini Live, pretending: hands out the given messages, then says nothing."""
     def __init__(self, messages): self.messages = list(messages); self.sent = []; self.closed = False
@@ -318,6 +353,7 @@ class PhotoTests(unittest.TestCase):
 class FakeVoice:
     def __init__(self): self.muted = False; self.speaking = False; self.said = []; self.phrase = mock.Mock(problem="")
     def speak(self, t): self.said.append(t); return True
+    def speak_offline(self, t): self.said.append(t); return True
     def shut_up(self): self.said.append("<shut up>")
 
 class PostureAndGetUpTests(unittest.TestCase):
@@ -1033,16 +1069,21 @@ class WifiWatchTests(unittest.TestCase):
         self.watch = wifi.Watch(self.t, self.w)
         self.p = mock.patch.object(config, "WIFI_HELP_SECONDS", 90); self.p.start()
     def tearDown(self): self.p.stop()
-    def test_he_asks_for_the_phone_hotspot_only_after_the_wait_and_only_once(self):
-        self.watch.step(0.0); self.t.voice.speak.assert_not_called()
-        self.watch.step(60.0); self.t.voice.speak.assert_not_called()
-        self.watch.step(91.0); self.t.voice.speak.assert_called_once()
-        self.assertIn("phone hotspot", self.t.voice.speak.call_args[0][0])
-        self.watch.step(200.0); self.t.voice.speak.assert_called_once()      # not again
+    def test_he_asks_for_the_phone_hotspot_only_after_the_wait_and_again_later(self):
+        self.watch.step(0.0); self.t.voice.speak_offline.assert_not_called()
+        self.watch.step(60.0); self.t.voice.speak_offline.assert_not_called()
+        self.watch.step(91.0); self.t.voice.speak_offline.assert_called_once()
+        self.assertIn("phone hotspot", self.t.voice.speak_offline.call_args[0][0])
+        self.watch.step(200.0); self.t.voice.speak_offline.assert_called_once()      # not yet again
+        self.watch.step(272.0); self.assertEqual(self.t.voice.speak_offline.call_count, 2)     # still offline: he says it again
+    def test_on_stage_he_says_it_only_once(self):
+        self.t.presenting = True
+        for now in (0.0, 91.0, 300.0, 600.0): self.watch.step(now)
+        self.t.voice.speak_offline.assert_called_once()
     def test_a_short_drop_is_not_announced(self):
         self.watch.step(0.0); self.nm.connected = True; self.watch.step(10.0)
         self.nm.connected = False; self.watch.step(20.0); self.watch.step(100.0)
-        self.t.voice.speak.assert_not_called()
+        self.t.voice.speak_offline.assert_not_called()
 
 class WifiStepsTests(unittest.TestCase):
     def setUp(self):
@@ -1142,12 +1183,12 @@ class WifiRepairTests(unittest.TestCase):
         self.run_for(0, 15); self.assertEqual(self.ups(), [])          # not at once
         self.run_for(30, 300)
         self.assertEqual([c[3] for c in self.ups()], ["Phone"]); self.assertEqual(self.nm.active, "Phone")
-        self.t.voice.speak.assert_not_called()
+        self.t.voice.speak_offline.assert_not_called()
     def test_if_the_other_network_has_no_internet_either_he_goes_back_and_does_not_hammer(self):
         self.two_networks(set())
         self.run_for(0, 150)
         self.assertEqual([c[3] for c in self.ups()], ["Phone", "Home"]); self.assertEqual(self.nm.active, "Home")
-        self.t.voice.speak.assert_called_once(); self.assertIn("internet", self.t.voice.speak.call_args[0][0])
+        self.t.voice.speak_offline.assert_called_once(); self.assertIn("internet", self.t.voice.speak_offline.call_args[0][0])
         self.run_for(165, 600); self.assertLessEqual(len(self.ups()), 8)
     def test_a_hotspot_switched_on_later_is_tried(self):
         self.two_networks({"Phone"}); self.nm.in_scan = ["Home"]
@@ -1163,7 +1204,7 @@ class WifiRepairTests(unittest.TestCase):
     def test_a_cable_means_no_voice_help_but_the_wifi_is_still_repaired(self):
         self.nm.address = False; self.nm.wired = True
         self.run_for(0, 400)
-        self.t.voice.speak.assert_not_called(); self.assertGreaterEqual(len(self.ups()), 1)
+        self.t.voice.speak_offline.assert_not_called(); self.assertGreaterEqual(len(self.ups()), 1)
     def test_a_saved_network_that_appears_is_joined_within_the_seek_time(self):
         self.nm.connected = False; self.nm.in_scan = []
         self.run_for(0, 60); self.assertEqual(self.ups(), [])

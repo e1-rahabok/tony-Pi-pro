@@ -10,6 +10,8 @@ An Android app is included. It is an optional dashboard: live camera, battery an
 
 **The camera is too poor for photos and video. It is a basic 640×480 camera with no focus setting in software. E2 also misjudges what he sees. If this is your main purpose, do not buy.**
 
+**E2 needs the internet to hear, think and talk. With no network, or a weak Wi-Fi signal, he does not answer. He says that he cannot reach the network, but he has no light or screen that shows it.**
+
 Other limits are in [Safety and limits](docs/guide/11-safety-and-limits.md).
 
 ## Build one yourself

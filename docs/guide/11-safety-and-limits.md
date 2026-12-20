@@ -90,6 +90,8 @@ If a row says "not yet", treat the feature as untested. Test it yourself, with t
 - **Replies take 5 to 7 seconds.** You and the robot take turns to speak. It is not a live call.
 - **The battery estimate is a guess.** We have not measured the 60 minutes from full to the 20 % line. A person says when the pack (battery) is charged, or gives the display voltage.
 - **Charging has no indicator and no limit.** Nothing tells you when the pack is full. Nothing stops the charge at about 90 %. Use the display voltage and your own timing ([issues](../issues.md), M17).
+- **He needs the internet.** With no network, or a weak Wi-Fi signal, he cannot hear, think or talk. He says so from a sentence saved on the robot, when you say his wake word and again every 3 minutes (only once while presenting). Before he has saved that sentence, on a new robot, he gives two sad beeps instead. He has no light or screen that shows the problem.
+- **His Wi-Fi is modest.** The Raspberry Pi 5 has Wi-Fi 5 with one antenna, on 2.4 and 5 GHz. It cannot use 6 GHz, Wi-Fi 6 or Wi-Fi 7. In a home with several access points he can stay on a far one. Then place him nearer to an access point, or switch him off and on.
 - **The camera is poor.** The camera is too poor for photos and video. It is a basic 640×480 camera with no focus setting in software. E2 also misjudges what he sees. If this is your main purpose, do not buy. ([issues](../issues.md), M21).
 - **The power switch is hidden.** The sensor cables lie over it. Find it before you need it. Move the cables gently, so that you do not pull a connector ([issues](../issues.md), M20).
 - **Noisy rooms** make it harder for him to understand speech. A closer microphone is the real fix.

@@ -123,7 +123,8 @@ The pack can run flat or the switch can be flipped at any time. So:
 - Joined but no address, or the router does not answer, for 40 seconds: E2 joins again. At most once a minute and 3 times in 10 minutes.
 - Joined to a network that does not work, and no network cable: E2 tries the other saved networks in range, best first. This happens after 30 seconds with no internet, or 60 seconds with no address or router. He stays on one that reaches the internet. Otherwise he goes back, and leaves that network alone for 3 minutes. He stays on the network that works until it stops working or he restarts.
 - While NetworkManager is joining, E2 does not start a second join.
-- E2 never makes a network of his own. If he still cannot work after 60 seconds and no network cable is plugged in, he says once: please switch on your phone hotspot.
+- E2 never makes a network of his own. If he still cannot work after 60 seconds and no network cable is plugged in, he says that he is awake but cannot reach the network, and asks for the phone hotspot. He says it again every 3 minutes (only once while presenting).
+- **Never just silent.** He also says it at once when you say his wake word, or when he cannot make a sentence, and the network is the reason. The sentences are sounds saved on the robot. With none saved yet, he gives two sad beeps.
 - Speech is made on the internet, so E2 saves these sentences on the robot while the internet works. He can then say them offline.
 - "Internet reached" failing alone never makes E2 join the same network again. A hotel may need a web-page login.
 

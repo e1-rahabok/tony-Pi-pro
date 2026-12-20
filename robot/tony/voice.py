@@ -1,6 +1,7 @@
 """Listening and speaking. Wake word from the WonderEcho Pro module (vendor code imported, not copied), our own
 recording and Gemini calls for the rest."""
 import hashlib
+import math
 import itertools
 import os
 import subprocess
@@ -8,6 +9,15 @@ import sys
 import threading
 import time
 from . import config, gemini, wakephrase
+
+def sad_beeps(rate=24000):
+    """A high note then a low one, twice. It needs no internet and no file."""
+    out = bytearray()
+    for _ in range(2):
+        for hz in (660, 440):
+            out += b"".join(int(7000 * math.sin(2 * math.pi * hz * i / rate)).to_bytes(2, "little", signed=True) for i in range(rate // 5))
+        out += bytes(rate // 2)
+    return bytes(out)
 
 class Voice:
     def __init__(self):
@@ -148,18 +158,42 @@ class Voice:
 
     def keep(self, text):
         """Make the sound of a sentence now and save it. Returns True when it is saved."""
-        if self._kept(text):
-            return True
+        pcm = self._kept(text)
         try:
-            pcm = b"".join(gemini.synthesize(text))
-            path = self._phrase_path(text)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path + ".part", "wb") as f:
-                f.write(pcm)
-            os.replace(path + ".part", path)
+            if not pcm:
+                pcm = b"".join(gemini.synthesize(text))
+                self._save(self._phrase_path(text), pcm)
+            self._save(self._any_path(text), pcm)          # still there if the voice settings change while offline
         except (gemini.GeminiError, OSError) as e:
             print("[TTS ERROR] not saved: %s" % e, flush=True)
             return False
+        return True
+
+    def _any_path(self, text):
+        return os.path.join(config.DATA_DIR, "phrases", "any-" + hashlib.sha1(text.encode("utf-8")).hexdigest()[:16] + ".pcm")
+
+    def _save(self, path, pcm):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".part", "wb") as f:
+            f.write(pcm)
+        os.replace(path + ".part", path)
+
+    def speak_offline(self, text):
+        """Say a sentence with no internet: from its saved sound, else two sad beeps, so people can tell he is working."""
+        if self.muted:
+            return False
+        pcm = self._kept(text)
+        if pcm is None:
+            try:
+                with open(self._any_path(text), "rb") as f:
+                    pcm = f.read()
+            except OSError:
+                pcm = None
+        self.speaking = True
+        try:
+            self._play_pcm(pcm or sad_beeps(), config.TTS_RATE)
+        finally:
+            self.speaking = False
         return True
 
     def shut_up(self):

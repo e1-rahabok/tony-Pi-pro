@@ -27,6 +27,7 @@ class Tony:
         self.memory = Memory()
         self.motion = Motion()
         self.getup_times = []; self.fallen = False; self.lying_since = None; self.woke = False; self.asleep = False; self.last_activity = time.monotonic(); self.shutdown_steps = []; self.shutting_down = False
+        self.network_trouble_at = self.told_no_network_at = -1e9
         self.performing = ""; self.dance_lock = threading.Lock()
         self.voice = Voice()
         self.voice.on_play = self.move_with_speech
@@ -360,9 +361,25 @@ class Tony:
         self.event("said", self.last_said if not self.voice.muted else "(muted) " + self.last_said)
         prev, self.state = self.state, "speaking"
         try:
-            return self.voice.speak(text)
+            spoken = self.voice.speak(text)
         finally:
             self.state = prev
+        if spoken is False and not self.voice.muted and not wifi.reachable():
+            self.tell_no_network()
+        return spoken
+
+    def tell_no_network(self):
+        """He cannot think or talk without the network. He says that much from a saved sound, so people know he is working."""
+        if time.monotonic() - self.told_no_network_at < 15:
+            return
+        self.told_no_network_at = time.monotonic()
+        failed = (self.wifi.last_steps or {}).get("failed")
+        text = wifi.SAY_NO_WIFI if failed in wifi.Watch.LINK_FAILS else wifi.SAY_NO_INTERNET
+        self.event("said", text)
+        try:
+            self.voice.speak_offline(text)
+        except Exception as e:
+            self.event("error", "could not say that the network is gone: %s" % e)
 
     def move_with_speech(self, playing):
         """Called by the voice as a sentence starts and ends: hands, head and a sway while he talks."""
@@ -729,7 +746,16 @@ class Tony:
             threading.Thread(target=self.identify, daemon=True).start()
             live = Live(self)
             self.state = "listening"
-            if live.run():
+            started = time.monotonic()
+            connected = live.run()
+            # a bad link lets the call open and then nothing arrives: never just go quiet
+            if not self.quit.is_set() and not self.shutting_down and (
+                    (connected and not live.lines and self.network_trouble_at >= started) or not wifi.reachable()):
+                self.tell_no_network()
+                self.state = "idle"
+                if not connected:
+                    return
+            if connected:
                 self.remember_later(live.lines)
                 self.last_activity = time.monotonic()
                 self.state = "idle"
@@ -745,6 +771,8 @@ class Tony:
             text = self.voice.listen(None if first else config.CONVERSATION_FOLLOWUP_SECONDS)
             first = False
             if not text:
+                if not wifi.reachable():
+                    self.tell_no_network(); break
                 info = self.voice.last_info
                 if info.get("result") == "no speech started":
                     self.event("listen", "Quiet, so I closed the conversation. Say the wake word to start again.")
