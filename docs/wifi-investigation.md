@@ -2,6 +2,21 @@
 
 Written in simple English on purpose. The words follow our [glossary](glossary.md). Names of networks, addresses and passwords are left out because this repository is public.
 
+## Ending up on a far access point
+
+Read from the router's log and the robot's journal.
+
+- The robot associated with the nearest access point with a good signal.
+- Half a second later the router sent an 802.11v message, "disassociation imminent", with a list of preferred access points. The robot had no address yet.
+- For the next 20 seconds it got no address, and every scan was refused (`brcmf_cfg80211_scan: Scanning suppressed`). NetworkManager's address time limit then disconnected it.
+- Four joins to the same access point then failed. It joined a weak one and stayed there for 8 minutes, until the router sent the same message again.
+
+**Likely, not proven:** the message arriving before the address broke the join. In four earlier joins it came after the address, with no trouble.
+
+**Two traps when reading the log:** `status_code=16` does not show that the access point refused the robot, because this driver reports 16 for every failed connect. And a longer address time limit is unlikely to help, because the router's offer was sent within a second.
+
+**What E2 does about it:** joined at -70 dBm or weaker, with another access point of the same network at least 10 dB stronger, he joins that one (only while idle, at most once in 5 minutes). It shortens the time on a weak access point. It does not stop the failed join. If it happens again, the next step is a test with steering switched off on the router.
+
 ## 1. What happened
 
 After a normal power-on, the robot stood up, danced and spoke. But it did **not** appear on the home Wi-Fi. The phone app, the factory app and our laptop could not find it. A network cable fixed it at once, so the robot itself was healthy. Only its Wi-Fi was wrong.

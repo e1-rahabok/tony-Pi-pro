@@ -175,6 +175,11 @@ WIFI_SEEK_SECONDS = int(os.environ.get("TONY_WIFI_SEEK_SECONDS", "10"))
 WIFI_HELP_SECONDS = int(os.environ.get("TONY_WIFI_HELP_SECONDS", "60"))
 WIFI_HELP_REPEAT_SECONDS = int(os.environ.get("TONY_WIFI_HELP_REPEAT", "180"))   # he says it again this often while it lasts
 WIFI_IFACE = os.environ.get("TONY_WIFI_IFACE", "wlan0")
+# On a weak access point while a much stronger one of the same network is in range: join that one.
+WIFI_WEAK_DBM = int(os.environ.get("TONY_WIFI_WEAK_DBM", "-70"))              # weak at or below this signal
+WIFI_WEAK_GAIN_DB = int(os.environ.get("TONY_WIFI_WEAK_GAIN", "10"))          # the other one must be this much stronger
+WIFI_WEAK_AFTER_SECONDS = int(os.environ.get("TONY_WIFI_WEAK_AFTER", "30"))    # weak this long before he looks
+WIFI_WEAK_GAP_SECONDS = int(os.environ.get("TONY_WIFI_WEAK_GAP", "300"))       # look at most this often
 WIFI_PROBE_SECONDS = int(os.environ.get("TONY_WIFI_PROBE_SECONDS", "15"))       # how often the gateway and internet checks run
 WIFI_REPAIR_AFTER_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_AFTER", "40"))   # a failed step must last this long before E2 joins again
 WIFI_REPAIR_GAP_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_GAP", "60"))       # at most one re-join per minute...

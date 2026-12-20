@@ -67,7 +67,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 221 tests
+### E2's program (Python): 226 tests
 
 ```
 python robot/tests/test_tony.py
@@ -95,6 +95,7 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Conversation signs | 6 | The nod ends on the person, a sign never fights another movement, the head turns towards a face within its limits, the thinking tilt only when slow, a wave goodbye |
 | Owner file | 1 | The facts about the owner reach his mind, and a missing file changes nothing |
 | Speech used up | 2 | Both speech models full is noticed and cleared, and he still makes a sound |
+| Weak access point | 5 | Joins the stronger one, only when much stronger, at most once in 5 minutes, never during a talk, reads the signal from iw |
 | No network | 4 | He says he cannot reach it, from a saved sentence or two beeps, and not over and over |
 | Battery words | 1 | Nearly empty is said as a guess, with the wait and what to say if he was charged |
 | Wave | 2 | The robot's own wave runs once, only with arms allowed, and ends standing |

@@ -240,6 +240,41 @@ class BatteryWordsTests(unittest.TestCase):
         self.assertEqual(brain.Brain(None, "x").classify("I am charged")[0], "charged")
 
 
+class WeakAccessPointTests(unittest.TestCase):
+    """On a weak access point with a much stronger one in range, he moves to it, and never in the middle of a talk."""
+    def setUp(self):
+        self.nm = FakeNm(); self.probe = FakeProbe(); self.w = wifi.Wifi(run=self.nm, probe=self.probe)
+        self.t = mock.Mock(); self.t.quit = threading.Event(); self.t.state = "idle"; self.t.presenting = False
+        self.watch = wifi.Watch(self.t, self.w)
+        self.probe.here = ("ap-a", "Net", -74)
+        self.probe.around = [("ap-a", "Net", -74), ("ap-b", "Net", -60),
+                             ("ap-c", "Net", -66), ("ap-d", "Other", -40)]
+    def moves(self): return [c for c in self.nm.calls if c[:2] == ["con", "up"] and "ap" in c]
+    def run_for(self, start, stop):
+        t = start
+        while t <= stop: self.watch.step(t); t += 15.0
+    def test_he_joins_the_strongest_of_the_same_network_after_a_while(self):
+        self.watch.step(0.0); self.assertEqual(self.moves(), [])
+        self.run_for(15, 45); self.assertEqual(len(self.moves()), 1); self.assertEqual(self.moves()[0][-1], "ap-b")
+    def test_nothing_happens_without_a_much_stronger_one_or_with_a_good_signal(self):
+        self.probe.around = [("ap-c", "Net", -66)]; self.run_for(0, 120)
+        self.probe.here = ("ap-a", "Net", -60); self.probe.around = [("ap-b", "Net", -40)]; self.run_for(135, 300)
+        self.assertEqual(self.moves(), [])
+    def test_at_most_once_in_five_minutes_also_after_a_failed_join(self):
+        self.nm.fail_up.add("Home")
+        self.run_for(0, 300); self.assertEqual(len(self.moves()), 1); self.assertFalse(self.w.switching)
+        self.run_for(315, 400); self.assertEqual(len(self.moves()), 2)
+    def test_never_while_talking_or_presenting(self):
+        self.t.state = "listening"; self.run_for(0, 120)
+        self.t.state = "idle"; self.t.presenting = True; self.run_for(135, 240)
+        self.assertEqual(self.moves(), [])
+    def test_the_signal_and_the_scan_are_read_from_iw(self):
+        p = wifi.Probe(); here, other = ":".join(["aa"] * 6), ":".join(["bb"] * 6)
+        p._iw = lambda *a: ("Connected to " + here + " (on wlan0)\n\tSSID: Net\n\tsignal: -72 dBm\n" if a == ("link",) else
+                            "BSS " + other + "(on wlan0)\n\tsignal: -58.00 dBm\n\tSSID: Net\n")
+        self.assertEqual(p.link(), (here, "Net", -72)); self.assertEqual(p.scan(), [(other, "Net", -58)])
+
+
 class FakeSocket:
     """Gemini Live, pretending: hands out the given messages, then says nothing."""
     def __init__(self, messages): self.messages = list(messages); self.sent = []; self.closed = False
@@ -1030,6 +1065,9 @@ class FakeProbe:
     def gateway(self): self.calls += 1; return self.gw
     def gateway_answers(self, gw): return self.gw_answers
     def internet(self, ip): return self.inet
+    here = None; around = ()
+    def link(self): return self.here
+    def scan(self): return list(self.around)
 
 class WifiTests(unittest.TestCase):
     def setUp(self):

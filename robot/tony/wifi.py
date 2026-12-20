@@ -87,8 +87,31 @@ class Probe:
         finally:
             s.close()
 
+    def _iw(self, *args):
+        try:
+            return subprocess.run(["/usr/sbin/iw", "dev", config.WIFI_IFACE] + list(args), capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    def link(self):
+        """(access point, network name, signal in dBm) he is on now, or None."""
+        out = self._iw("link")
+        ap, name, dbm = re.search(r"Connected to ([0-9a-f:]{17})", out), re.search(r"SSID: (.+)", out), re.search(r"signal: (-?\d+)", out)
+        return (ap.group(1), name.group(1).strip(), int(dbm.group(1))) if ap and name and dbm else None
+
+    def scan(self):
+        """Every access point of the last scan: (address, network name, signal in dBm)."""
+        found = []
+        for block in re.split(r"^BSS ", self._iw("scan", "dump"), flags=re.M)[1:]:
+            ap, dbm, name = re.match(r"([0-9a-f:]{17})", block), re.search(r"signal: (-?[\d.]+)", block), re.search(r"^\s*SSID: (.+)$", block, re.M)
+            if ap and dbm and name:
+                found.append((ap.group(1), name.group(1).strip(), int(float(dbm.group(1)))))
+        return found
+
 class NullProbe:
     """Used when nmcli is faked in tests: no real network checks."""
+    def link(self): return None
+    def scan(self): return []
     def gateway(self): return ""
     def gateway_answers(self, gw): return False
     def internet(self, source_ip): return False
@@ -375,6 +398,8 @@ class Watch(threading.Thread):
        that are in range, best first. One that reaches the internet is kept; otherwise he goes back.
     5. If he still cannot work after WIFI_HELP_SECONDS and there is no cable, he says so, and again every WIFI_HELP_REPEAT_SECONDS
        (only once while presenting).
+    6. Joined, but on a weak access point while a much stronger one of the same network is in range: he joins that one, only while
+       idle, at most once every WIFI_WEAK_GAP_SECONDS, and within the same limit of re-joins as step 3.
        Speech comes from the internet, so these sentences are saved on the robot while the internet works.
     "Internet reached" failing alone never causes a re-join of the same network: a hotel may need a web-page login."""
     LINK_FAILS = ("seen", "joined", "address_given", "gateway_reached")
@@ -396,6 +421,8 @@ class Watch(threading.Thread):
         self.tried = {}                # network name -> when he last tried it as "another network"
         self.next_other = 0.0
         self.next_keep = 0.0
+        self.weak_since = None
+        self.next_weak = 0.0
 
     def _say(self, text):
         self.tony.event("wifi", text)
@@ -410,6 +437,8 @@ class Watch(threading.Thread):
             self.next_probe = now + config.WIFI_PROBE_SECONDS
         s = w.steps(deep=deep)
         failed = s["failed"]
+        if deep and failed not in ("seen", "joined", "address_given") and not w.wired_up() and self._stronger(now):
+            return
         if failed != self.last_failed:
             if failed or self.last_failed:
                 self._say(s["summary"])
@@ -489,6 +518,43 @@ class Watch(threading.Thread):
         finally:
             w.switching = False
             w.switch_lock.release()
+
+    def _stronger(self, now):
+        """Move from a weak access point to a much stronger one of the same network. True when he tried.
+        A failed join is left to the steps above, which look for a network and join again."""
+        w = self.wifi
+        link = w.probe.link()
+        if not link or link[2] > config.WIFI_WEAK_DBM:
+            self.weak_since = None
+            return False
+        if self.weak_since is None:
+            self.weak_since = now
+        if now - self.weak_since < config.WIFI_WEAK_AFTER_SECONDS or now < self.next_weak:
+            return False
+        if self.tony.state != "idle" or getattr(self.tony, "presenting", False) is True or w.joining():
+            return False                                     # never cut a conversation or a talk
+        recent = [t for t in self.repairs if now - t < 600]
+        if len(recent) >= config.WIFI_REPAIR_MAX:
+            return False
+        self.next_weak = now + config.WIFI_WEAK_GAP_SECONDS
+        w.nm("dev", "wifi", "list", "--rescan", "yes", timeout=30)
+        better = [x for x in w.probe.scan() if x[1] == link[1] and x[0] != link[0] and x[2] >= link[2] + config.WIFI_WEAK_GAIN_DB]
+        _, conn = w.wlan_state()
+        if not better or not conn or not w.switch_lock.acquire(blocking=False):
+            return False
+        best = max(better, key=lambda x: x[2])
+        w.switching = True
+        try:
+            self.repairs, self.last_repair = recent + [now], now
+            self._say("My Wi-Fi is weak here (%d dBm). Joining a stronger access point (%d dBm)." % (link[2], best[2]))
+            rc, _, _ = w.nm("con", "up", "id", conn, "ap", best[0], timeout=45)
+            if rc != 0:
+                self._say("I could not join the stronger access point.")
+        finally:
+            w.switching = False
+            w.switch_lock.release()
+        self.weak_since, self.next_probe = None, 0.0
+        return True
 
     def _seek(self, now):
         if now < self.next_seek or self.wifi.joining():

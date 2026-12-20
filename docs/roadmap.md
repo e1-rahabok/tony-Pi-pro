@@ -10,7 +10,6 @@ This page lists what E2 does not do well yet, and what we plan to do about it. T
 | **He cannot tell that he is charged or plugged in.** | On the cable his count still goes down. If nobody says "I am charged", he shuts down with a full pack. | Needs a real battery sensor (hardware). |
 | **Nothing works without the internet.** | With no network, or a weak Wi-Fi signal, he does not answer. He only says that he cannot reach the network. He has no light or screen for it. | A light or a sound for "no network" that is always there is the most that can be done on this hardware. |
 | **His Wi-Fi is outdated and weak.** | Wi-Fi 5 with one small antenna. The router can hear him faintly, so he must be near it or near an access point. | Keep him near one. A USB Wi-Fi adapter might help (not tried, [issues.md](issues.md) M22). |
-| **He can stay on a far access point.** | In a home with several, his signal can be weak while a stronger one is near. | Move to a stronger access point by himself when the signal is weak (R17). |
 | **The camera picture is soft.** | E2 can misjudge what he sees. The camera has no focus setting in software, so focus is in the lens. | Adjust or replace the lens (R6). |
 | **To cut in you must say the wake word.** | His microphone hears his own speaker, about 140 times louder than a quiet room. The echo canceller in the sound system is not enough. | A microphone away from the speaker (hardware). |
 | **He remembers little of each chat.** | One short sentence per conversation, the last five. | Enough for now. |
@@ -25,7 +24,6 @@ Priority is low, medium or high.
 |---|---|---|---|
 | R1 | **Measure the awake battery weights.** | Low | Needs one test with the robot, about 25 minutes (see below). Until then the estimate stays as it is. Movement while he talks may make it run a little high. |
 | R6 | **A sharper camera.** | Medium | Turn the lens to focus if it can turn, or replace the camera. |
-| R17 | **Pick the stronger access point.** When his signal is weak and the same Wi-Fi is much stronger on another access point, he joins that one. | Medium | |
 | R7 | **Turn his head further.** | Low | One line in the factory motion file on the robot (`robot-patches/tony-motion.py.txt`). |
 | R9 | **Timers and reminders.** "Remind me to call Ben at 3." | High | He waves and tells you when it is time. |
 | R10 | **Lists and quick notes.** "Add milk to my list." | High | He reads them back, and the app shows them. |
