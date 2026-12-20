@@ -19,5 +19,8 @@ client_secret*.json
 # Reports from tools/qa.py: they hold what was said and a camera picture
 qa-reports/
 
+# What E2 knows about you. tools/deploy_tony.sh copies it to the robot
+/owner.txt
+
 # Your own private words, checked by tools/check_private.sh
 .private-words

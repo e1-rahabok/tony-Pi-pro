@@ -80,6 +80,10 @@ STEP_MIN_BATTERY = 25       # no steps below this
 TILT_ABORT_FRACTION = 0.20           # leave and stay still if gravity direction shifts more than this
 TILT_PAUSE_SECONDS = 30.0            # how long he stays still after that (being picked up counts too)
 
+# A few lines about the owner, written by the owner. It holds personal facts, so it stays out of the code.
+OWNER_FILE = os.environ.get("TONY_OWNER", os.path.join(DATA_DIR, "owner.txt"))
+OWNER_MAX_CHARS = 2000
+
 # People: Tony only remembers the people listed here (owner's decision P4).
 MAY_REMEMBER = [n.strip() for n in os.environ.get("TONY_MAY_REMEMBER", "Iwan Rahabok").split(",") if n.strip()]
 FACE_MATCH = 0.363                   # SFace cosine similarity, the OpenCV default

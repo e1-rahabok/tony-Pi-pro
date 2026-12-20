@@ -151,6 +151,8 @@ All settings are in `robot/tony/config.py`, with a comment for each.
 
 The **personality** (how E2 talks and behaves) is a plain text file, `robot/tony/character.txt`. This is the easiest way to make the robot your own.
 
+To let E2 know **who you are**, write a few lines about yourself in a file called `owner.txt` in the top folder of the project. `tools/deploy_tony.sh` copies it to `/home/pi/tony_data/` on the robot. Git ignores the file, so your details are never published. E2 sends these lines to Gemini as part of every conversation, so write only what you are happy to share, including with guests who ask him.
+
 1. Open the file.
 2. Change the description.
 3. Deploy.

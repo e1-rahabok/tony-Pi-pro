@@ -22,6 +22,9 @@ $SSH 'cd /home/pi/tony_data/models
  [ -s face_detection_yunet_2023mar.onnx ] || curl -fsSL -o face_detection_yunet_2023mar.onnx https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx
  [ -s face_recognition_sface_2021dec.onnx ] || curl -fsSL -o face_recognition_sface_2021dec.onnx https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx
  ls -la'
+if [ -f owner.txt ]; then
+  echo "about the owner"; tr -d '\r' < owner.txt | $SSH 'cat > /home/pi/tony_data/owner.txt.new && mv /home/pi/tony_data/owner.txt.new /home/pi/tony_data/owner.txt'
+fi
 if [ -n "$TOKEN" ]; then
   echo "photo sign-in token"; scp -i "$KEY" $OPTS -q "$TOKEN" "$HOST:/home/pi/tony_data/google_token.json"; $SSH 'chmod 600 /home/pi/tony_data/google_token.json'
 fi

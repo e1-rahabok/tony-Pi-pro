@@ -70,6 +70,9 @@ class Brain:
         now = now or datetime.datetime.now()
         parts = [self.character.strip(), "It is %s, %s %d %s %d, %d:%02d %s where you are." % (
             time_of_day(now), now.strftime("%A"), now.day, now.strftime("%B"), now.year, now.hour % 12 or 12, now.minute, "am" if now.hour < 12 else "pm")]
+        about = self.about_owner()
+        if about:
+            parts.append("What you know about your grown-up friend (say it when asked or when it fits, a little at a time, and never make up more):\n" + about)
         place = self.where.sentence() if self.where else ""
         if place:
             parts.append(place)
@@ -85,6 +88,13 @@ class Brain:
         if facts:
             parts.append("Things you remember: " + "; ".join(f for _, f in facts))
         return "\n".join(parts)
+
+    def about_owner(self):
+        try:
+            with open(config.OWNER_FILE, encoding="utf-8") as f:
+                return f.read(config.OWNER_MAX_CHARS).strip()
+        except (OSError, UnicodeError):
+            return ""
 
     def reset(self):
         self.history = []

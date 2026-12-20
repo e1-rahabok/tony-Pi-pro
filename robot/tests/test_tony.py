@@ -169,6 +169,17 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(brain.trim_words("<giggle> Hi **you** > there. *giggles* [gasp] Ooh!"), "Hi you there. Ooh!")
         self.assertEqual(brain.written("<giggle> Hi <gasp> you."), "Hi you.")
 
+class OwnerFileTests(unittest.TestCase):
+    """The few facts about the owner come from a file that is not in the code."""
+    def test_the_facts_reach_his_mind_and_a_missing_file_changes_nothing(self):
+        b = brain.Brain(None, "You are E2.")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "OWNER_FILE", os.path.join(d, "owner.txt")):
+            self.assertNotIn("grown-up friend", b.system_prompt())
+            with open(config.OWNER_FILE, "w", encoding="utf-8") as f:
+                f.write("Likes green tea.\n")
+            self.assertIn("Likes green tea.", b.system_prompt())
+
+
 class FakeSocket:
     """Gemini Live, pretending: hands out the given messages, then says nothing."""
     def __init__(self, messages): self.messages = list(messages); self.sent = []; self.closed = False
