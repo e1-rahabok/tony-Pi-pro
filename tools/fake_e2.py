@@ -168,7 +168,7 @@ def status():
         battery={"percent": 78, "minutes_left": 47, "minutes_measured": False, "charging": False,
                  "level": "ok", "source": "run-time estimate", "volts": 12.2,
                  "estimates": {"asleep": 94, "waiting": 67, "active": 47, "moving": 28}},
-        gemini={"calls": 12, "errors": 0, "last_error": "", "last_error_s_ago": None, "quota_blocked": False},
+        gemini={"calls": 12, "errors": 0, "last_error": "", "last_error_s_ago": None, "quota_blocked": False, "voice_back_at": None},
         camera_ok=not state["asleep"], faces_ready=True, photos_signed_in=True,
         motion={"last_gesture": "glance_left", "paused_s": 0, "last_error": "", "legs_enabled": False,
                 "fidgets": 3, "posture": "upright", "fallen": False},

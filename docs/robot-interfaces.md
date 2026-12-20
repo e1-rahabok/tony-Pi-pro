@@ -143,7 +143,7 @@ E2 serves a small web API next to the factory ports. Like them it has no authent
 
 | Route | Returns |
 |---|---|
-| `GET /status` | State, battery (`percent`, `minutes_left`, and `estimates`: minutes left if E2 only did one kind of thing, as `asleep`, `waiting`, `active` or `moving`), health, what E2 heard and said, motion (`posture`, `fallen`), Gemini calls and errors, shutdown steps |
+| `GET /status` | State, battery (`percent`, `minutes_left`, and `estimates`: minutes left if E2 only did one kind of thing, as `asleep`, `waiting`, `active` or `moving`), health, what E2 heard and said, motion (`posture`, `fallen`), Gemini calls and errors (and `voice_back_at`: when a used-up voice returns), shutdown steps |
 | `GET /transcript?n=` | The last `n` lines of heard, said, state and battery events |
 | `GET /history?metric=&range=&points=` | A chart series from the saved history: `{metric, range, since, until, min, max, points: [[time, value], ...], markers}`. `metric` is `pct`, `run_min`, `minutes_left`, `cpu_pct`, `load1`, `temp_c`, `mem_pct`, `disk_free_mb`, `wifi_dbm`, `gemini_calls` or `gemini_errors`. `range` is `session`, `24h`, `7d` or `30d`. `min` and `max` are the exact lowest and highest values, not averages. 400 for an unknown metric or range, 503 if history is off |
 | `GET /sessions?n=` | The latest runs, newest first: start, end, how it ended, battery at both ends, length, lines of chat, Gemini calls and errors, highest CPU temperature, and whether it is still running |

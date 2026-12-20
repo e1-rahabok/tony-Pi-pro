@@ -331,6 +331,20 @@ class ChargerTests(unittest.TestCase):
         self.assertIsNone(m.volts()); self.assertEqual(m.last_error, "kept")
 
 
+class VoiceUsedUpTests(unittest.TestCase):
+    def test_the_daily_limit_starts_again_at_midnight_in_california(self):
+        noon_utc = datetime.datetime(2026, 1, 10, 12, 0, tzinfo=datetime.timezone.utc)
+        self.assertEqual(gemini.next_daily_reset(noon_utc), int(datetime.datetime(2026, 1, 11, 8, 0, tzinfo=datetime.timezone.utc).timestamp()))
+
+    def test_he_reports_when_his_voice_comes_back_only_while_it_is_used_up(self):
+        with mock.patch.object(gemini, "voice_used_up", False):
+            self.assertIsNone(gemini.voice_back_at())
+        with mock.patch.object(gemini, "voice_used_up", True), mock.patch.object(gemini, "_back_at", int(time.time()) + 100):
+            self.assertIsNotNone(gemini.voice_back_at())
+        with mock.patch.object(gemini, "voice_used_up", True), mock.patch.object(gemini, "_back_at", int(time.time()) - 100):
+            self.assertIsNone(gemini.voice_back_at())
+
+
 class WeakAccessPointTests(unittest.TestCase):
     """On a weak access point with a much stronger one in range, he moves to it, and never in the middle of a talk."""
     def setUp(self):

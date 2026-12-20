@@ -1,5 +1,6 @@
 """Small Gemini client for text, vision, speech recognition and speech output. Uses only requests and the standard library."""
 import base64
+import datetime
 import json
 import os
 import time
@@ -93,12 +94,30 @@ def _shape(pcm):
 
 _full_until = 0.0        # the speech model said "no more today": use the other one until then, then ask again
 voice_used_up = False    # the other one said the same: he cannot make any new sentence for now
+_back_at = 0             # when the daily limit starts again (Unix time)
+
+
+def next_daily_reset(now=None):
+    """Google starts its daily limits again at midnight in California."""
+    try:
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo("America/Los_Angeles")
+    except Exception:
+        zone = datetime.timezone(datetime.timedelta(hours=-8))
+    local = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(zone)
+    tomorrow = (local.date() + datetime.timedelta(days=1))
+    return int(datetime.datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=zone).timestamp())
+
+
+def voice_back_at():
+    """When he can make new sentences again, or None when he can now."""
+    return _back_at if voice_used_up and time.time() < _back_at else None
 
 
 def synthesize(text):
     """Yields 16-bit mono PCM at 24 kHz, piece by piece as Gemini makes it, so E2 can start talking before the end.
     Google allows each speech model only so many sentences a day; when the first one is full, the second one speaks."""
-    global _full_until, voice_used_up
+    global _full_until, voice_used_up, _back_at
     if time.monotonic() >= _full_until:
         try:
             yield from _speech(config.TTS_MODEL, {"text": text, "speech_metadata": {"style": config.TTS_STYLE}}, {"voice": config.TTS_VOICE})
@@ -113,6 +132,7 @@ def synthesize(text):
                            {"prebuiltVoiceConfig": {"voiceName": config.TTS_VOICE}})
     except SpeechLimit:
         voice_used_up = True
+        _back_at = next_daily_reset()
         raise
     voice_used_up = False
 

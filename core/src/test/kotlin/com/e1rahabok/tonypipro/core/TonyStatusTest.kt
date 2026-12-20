@@ -7,6 +7,13 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class TonyStatusTest {
+    @Test
+    fun saysWhenE2sVoiceComesBackInThePhonesTimeZone() {
+        val g = TonyJson.parseStatus("""{"gemini":{"voice_back_at":1768118400}}""").gemini   // 11 Jan 2026, 08:00 UTC
+        assertTrue(g.voiceNotice(java.time.ZoneId.of("Asia/Singapore"))!!.contains("about 4:00 pm"))
+        assertNull(TonyJson.parseStatus("""{"gemini":{"voice_back_at":null}}""").gemini.voiceNotice(java.time.ZoneId.of("UTC")))
+    }
+
     private val sample = """
         {"version":"0.1.0","state":"idle","time":"2026-12-16T14:03:10+08:00","uptime_s":4210,"muted":false,"speaking":false,
          "who":"Iwan Rahabok","last_heard":"Tell me about you.","last_said":"I am Tony!","last_wake_s_ago":35,

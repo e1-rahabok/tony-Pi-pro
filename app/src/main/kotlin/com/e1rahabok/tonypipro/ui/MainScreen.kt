@@ -56,6 +56,8 @@ import com.e1rahabok.tonypipro.core.Phase
 import com.e1rahabok.tonypipro.core.RobotInfo
 import com.e1rahabok.tonypipro.core.TonyLine
 import com.e1rahabok.tonypipro.core.TonyStatus
+import java.time.ZoneId
+import com.e1rahabok.tonypipro.core.voiceNotice
 import com.e1rahabok.tonypipro.core.toState
 
 private enum class PowerAction { SHUTDOWN, REBOOT, GET_UP }
@@ -94,7 +96,10 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
     LaunchedEffect(shownBattery?.level) { if (shownBattery?.level == BatteryLevel.CRITICAL) criticalPrompt = true }
 
     val header = @Composable {
-        Header(robot, onWifi = onWifi, onPersonality = onPersonality, onPower = { pendingPower = it.name }, onDisconnect = { session.disconnect() })
+        Column {
+            Header(robot, onWifi = onWifi, onPersonality = onPersonality, onPower = { pendingPower = it.name }, onDisconnect = { session.disconnect() })
+            tony?.gemini?.voiceNotice(ZoneId.systemDefault())?.let { Box(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) { Banner(it, WarnAmber) } }
+        }
     }
     val camera = @Composable { mod: Modifier -> CameraPane(session, asleep = tony?.asleep == true, mod) }
     val health = @Composable { mod: Modifier ->
@@ -481,8 +486,8 @@ private fun ChatPane(t: TonyStatus, lines: List<TonyLine>, onMute: (Boolean) -> 
                 if (t.asleep) SoftButton("Wake", onClick = onWake, height = 30.dp)
                 SoftButton(if (t.muted) "Unmute" else "Mute", onClick = { onMute(!t.muted) }, color = if (t.muted) Brand.Amber else Brand.Muted, height = 30.dp)
             }
-            if (t.gemini.quotaBlocked) Banner("Gemini is over its quota, so E2 cannot speak. Check the billing page.", StopRed)
-            else if (t.gemini.errors > 0 && (t.gemini.lastErrorSecondsAgo ?: Int.MAX_VALUE) < 300) Banner("Gemini error: ${t.gemini.lastError}", WarnAmber)
+            if (t.gemini.voiceBackAt == null && t.gemini.quotaBlocked) Banner("Google refused the last request because of a usage limit. E2 tries again by himself.", WarnAmber)
+            else if (t.gemini.voiceBackAt == null && t.gemini.errors > 0 && (t.gemini.lastErrorSecondsAgo ?: Int.MAX_VALUE) < 300) Banner("Gemini error: ${t.gemini.lastError}", WarnAmber)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (chat.isEmpty()) item { Text("Nothing said yet. Say the wake word, or type below.", color = Brand.Muted, fontSize = 13.sp) }
                 items(chat) { Bubble(it) }

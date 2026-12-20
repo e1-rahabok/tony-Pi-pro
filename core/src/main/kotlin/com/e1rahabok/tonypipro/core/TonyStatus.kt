@@ -3,6 +3,10 @@ package com.e1rahabok.tonypipro.core
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** What Tony's own service reports on port 9040 (see robot/tony/status.py). Unknown fields are ignored. */
 @Serializable
@@ -44,7 +48,16 @@ data class TonyGemini(
     @SerialName("last_error") val lastError: String = "",
     @SerialName("last_error_s_ago") val lastErrorSecondsAgo: Int? = null,
     @SerialName("quota_blocked") val quotaBlocked: Boolean = false,
+    /** When E2 can make new spoken sentences again (Unix seconds). Null when he can now. */
+    @SerialName("voice_back_at") val voiceBackAt: Long? = null,
 )
+
+/** What to tell the owner while E2's voice is used up for the day, or null. The time is shown in the phone's own time zone. */
+fun TonyGemini.voiceNotice(zone: ZoneId): String? {
+    val back = voiceBackAt ?: return null
+    val at = DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochSecond(back).atZone(zone)).lowercase(Locale.US)
+    return "E2's voice is used up for today. It should be back at about $at. Until then you may hear only saved sentences or beeps."
+}
 
 @Serializable
 data class TonyMotion(

@@ -111,6 +111,7 @@ Written so that others who build on this robot do not repeat them.
 | E8 | **He says he will wave, and sometimes does not.** In live conversation the words and the movement are asked for separately. Seen once in a test; the same test passed when run again. | Check the movement itself in the test, not only the words. | **Open.** |
 | E9 | **"Walk over here" gets "Okay! Watch me!"** He cannot walk to you, so the words promise too much. An automated judge flagged the reply. | Answer a request he cannot do by saying what he can do. | **Open.** |
 | E10 | **He noticed the cable but said nothing.** He is usually asleep when someone plugs him in, and he was told to stay silent then. | Test a new sign in the state he is really in, not only awake. | **Fixed here:** he says it asleep too. |
+| E11 | **The app gave the wrong advice about his voice.** It said Gemini was over its quota and to check the billing page, when the daily speech limit was used up. Paying does not lift that limit. | Say which limit it is and when it ends, from what the program knows. | **Fixed here:** the app shows that his voice is used up and when it comes back. |
 
 ---
 

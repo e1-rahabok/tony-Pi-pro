@@ -67,7 +67,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 236 tests
+### E2's program (Python): 238 tests
 
 ```
 python robot/tests/test_tony.py
