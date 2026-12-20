@@ -165,6 +165,7 @@ def status():
         muted=state["muted"], speaking=False, asleep=state["asleep"], who="Alex",
         last_heard="Tell me a short joke.", last_said="Why did the computer cross the road? To get to the other byte.",
         last_wake_s_ago=42,
+        talk_mode="", real_time=True,
         battery={"percent": 78, "minutes_left": 47, "minutes_measured": False, "charging": False,
                  "level": "ok", "source": "run-time estimate", "volts": 12.2,
                  "estimates": {"asleep": 94, "waiting": 67, "active": 47, "moving": 28}},

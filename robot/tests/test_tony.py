@@ -345,6 +345,26 @@ class VoiceUsedUpTests(unittest.TestCase):
             self.assertIsNone(gemini.voice_back_at())
 
 
+class TalkModeTests(unittest.TestCase):
+    def test_the_status_says_how_he_is_talking(self):
+        t = tmain.Tony(); t.motion = mock.Mock(disabled_until=0, last_gesture="", last_error="", last_cue="")
+        t.motion.posture.return_value = "upright"
+        self.assertEqual(t.snapshot()["talk_mode"], ""); self.assertFalse(t.snapshot()["real_time"])     # tests run without live
+        with mock.patch.object(config, "LIVE_ENABLED", True):
+            self.assertTrue(t.snapshot()["real_time"])
+            t.live_failed = True
+            self.assertFalse(t.snapshot()["real_time"])
+
+    def test_the_mode_is_cleared_when_the_conversation_ends_even_on_an_error(self):
+        t = tmain.Tony()
+        def broken():
+            t.talk_mode = "real time"; raise RuntimeError("boom")
+        t._converse = broken
+        with self.assertRaises(RuntimeError):
+            t.converse()
+        self.assertEqual(t.talk_mode, "")
+
+
 class WeakAccessPointTests(unittest.TestCase):
     """On a weak access point with a much stronger one in range, he moves to it, and never in the middle of a talk."""
     def setUp(self):

@@ -53,6 +53,8 @@ class Tony:
         self.tracker = battery.Tracker()
         self.charger = charger.Charger(os.path.join(config.DATA_DIR, "charger.json"))
         self.charge_news = None             # "in" or "out": the cable moved and he has not said so yet
+        self.talk_mode = ""                 # "real time" or "turn by turn" while he is in a conversation, else empty
+        self.live_failed = False            # the last try at a real time conversation did not connect
         self.ledger = battery.Ledger()      # run time since the last charge, kept in a file across restarts
         try:
             self.history = hist.History()   # samples, events and runs, kept on the robot for the app's charts
@@ -91,6 +93,7 @@ class Tony:
             "hey_e2": {"on": config.HEY_E2_ENABLED, "problem": self.voice.phrase.problem},
             "last_wake_s_ago": int(time.monotonic() - self.last_wake) if self.last_wake else None,
             "battery": self.battery_info(),
+            "talk_mode": self.talk_mode, "real_time": config.LIVE_ENABLED and not self.live_failed,
             "gemini": {"calls": g.calls, "errors": g.errors, "last_error": g.last_error,
                        "last_error_s_ago": int(time.time() - g.last_error_at) if g.last_error_at else None, "quota_blocked": g.quota_blocked,
                        "voice_back_at": gemini.voice_back_at()},
@@ -778,6 +781,12 @@ class Tony:
         self.state = "idle"
 
     def converse(self):
+        try:
+            self._converse()
+        finally:
+            self.talk_mode = ""
+
+    def _converse(self):
         self.wake_from_sleep()
         self.state = "listening"
         self.last_wake = time.monotonic()
@@ -790,7 +799,9 @@ class Tony:
             live = Live(self)
             self.state = "listening"
             started = time.monotonic()
+            self.talk_mode = "real time"
             connected = live.run()
+            self.live_failed = not connected
             # a bad link lets the call open and then nothing arrives: never just go quiet
             if not self.quit.is_set() and not self.shutting_down and (
                     (connected and not live.lines and self.network_trouble_at >= started) or not wifi.reachable()):
@@ -803,6 +814,7 @@ class Tony:
                 self.last_activity = time.monotonic()
                 self.state = "idle"
                 return
+        self.talk_mode = "turn by turn"
         # Start listening at once. Face recognition takes seconds, and doing it first made Tony deaf to the first words.
         threading.Thread(target=self.identify, daemon=True).start()
         self.brain.reset()

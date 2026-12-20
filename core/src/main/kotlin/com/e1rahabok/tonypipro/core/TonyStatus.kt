@@ -111,7 +111,19 @@ data class TonyStatus(
     val health: TonyHealth = TonyHealth(),
     val shutdown: TonyShutdown = TonyShutdown(),
     val dance: TonyDances = TonyDances(),
+    /** "real time" or "turn by turn" while E2 is in a conversation, else empty. */
+    @SerialName("talk_mode") val talkMode: String = "",
+    /** Whether the next "Hey E2" is expected to be real time. Older robots do not say: assume yes. */
+    @SerialName("real_time") val realTime: Boolean = true,
 )
+
+/** One line that says how E2 is talking, or will talk, so the owner knows how long to wait. */
+fun TonyStatus.talkModeText(): String = when {
+    talkMode == "real time" -> "Real time: he answers about a second after you stop."
+    talkMode == "turn by turn" -> "Turn by turn: his answer takes longer."
+    realTime -> "\"Hey E2\" is real time. Typing is turn by turn (slower)."
+    else -> "Real time is not working, so \"Hey E2\" is turn by turn too (slower)."
+}
 
 @Serializable
 data class TonyLine(val at: Double = 0.0, val kind: String = "", val text: String = "")

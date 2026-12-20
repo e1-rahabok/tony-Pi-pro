@@ -57,6 +57,7 @@ import com.e1rahabok.tonypipro.core.RobotInfo
 import com.e1rahabok.tonypipro.core.TonyLine
 import com.e1rahabok.tonypipro.core.TonyStatus
 import java.time.ZoneId
+import com.e1rahabok.tonypipro.core.talkModeText
 import com.e1rahabok.tonypipro.core.voiceNotice
 import com.e1rahabok.tonypipro.core.toState
 
@@ -486,6 +487,11 @@ private fun ChatPane(t: TonyStatus, lines: List<TonyLine>, onMute: (Boolean) -> 
                 if (t.asleep) SoftButton("Wake", onClick = onWake, height = 30.dp)
                 SoftButton(if (t.muted) "Unmute" else "Mute", onClick = { onMute(!t.muted) }, color = if (t.muted) Brand.Amber else Brand.Muted, height = 30.dp)
             }
+            Text(t.talkModeText(), fontSize = 12.sp, color = when {
+                t.talkMode == "real time" -> Brand.Cyan
+                t.talkMode == "turn by turn" || !t.realTime -> WarnAmber
+                else -> Brand.Muted
+            })
             if (t.gemini.voiceBackAt == null && t.gemini.quotaBlocked) Banner("Google refused the last request because of a usage limit. E2 tries again by himself.", WarnAmber)
             else if (t.gemini.voiceBackAt == null && t.gemini.errors > 0 && (t.gemini.lastErrorSecondsAgo ?: Int.MAX_VALUE) < 300) Banner("Gemini error: ${t.gemini.lastError}", WarnAmber)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {

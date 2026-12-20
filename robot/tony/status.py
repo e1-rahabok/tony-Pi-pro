@@ -271,10 +271,12 @@ def build_app(tony):
         def run():
             try:
                 tony.event("heard", text + " (typed)")
+                tony.talk_mode = "turn by turn"
                 tony.handle(text)
             except Exception as e:
                 tony.event("error", "typed message failed: %s" % e)
             finally:
+                tony.talk_mode = ""
                 tony.ask_lock.release()
         threading.Thread(target=run, daemon=True).start()
         return jsonify(ok=True)

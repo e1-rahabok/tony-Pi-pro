@@ -8,6 +8,15 @@ import org.junit.jupiter.api.Test
 
 class TonyStatusTest {
     @Test
+    fun saysWhetherE2IsTalkingInRealTime() {
+        fun text(json: String) = TonyJson.parseStatus(json).talkModeText()
+        assertTrue(text("""{"talk_mode":"real time"}""").startsWith("Real time"))
+        assertTrue(text("""{"talk_mode":"turn by turn"}""").startsWith("Turn by turn"))
+        assertTrue(text("""{"talk_mode":""}""").contains("is real time"))
+        assertTrue(text("""{"talk_mode":"","real_time":false}""").startsWith("Real time is not working"))
+    }
+
+    @Test
     fun saysWhenE2sVoiceComesBackInThePhonesTimeZone() {
         val g = TonyJson.parseStatus("""{"gemini":{"voice_back_at":1768118400}}""").gemini   // 11 Jan 2026, 08:00 UTC
         assertTrue(g.voiceNotice(java.time.ZoneId.of("Asia/Singapore"))!!.contains("about 4:00 pm"))

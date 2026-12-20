@@ -67,7 +67,7 @@ stateDiagram-v2
 ### Conversation
 
 - **Live voice** (`robot/tony/live.py`, the Gemini Live API). What the microphone hears goes to Gemini as it happens, with a camera picture every 2 seconds. The answer plays as it arrives, about a second after you stop. Gemini can search Google, and can ask E2 to look, wave, step, take a photo, remember a fact, change presenting mode or end the chat.
-- **The app's chat** shows what he heard as he starts to answer, and his words when he has finished.
+- **The app's chat** shows what he heard as he starts to answer, and his words when he has finished. A line above it says whether he is talking in real time or turn by turn.
 - **Stock refusals.** Gemini sometimes answers "I'm just a language model" and then repeats it. E2 cuts that off, starts a fresh session and asks the same thing again.
 - **Signs a person would give** (head only, plus one wave): a small **nod** when he has finished and is listening; a **head tilt** when the answer takes more than a second; **eye contact**, turning his head towards the face he sees while he listens (`TONY_ATTENTION=0` turns it off); and a **wave** when you say goodbye (not while presenting). His head turns only a little, and the camera is soft, so eye contact works only when your face is near the middle of his view.
 - **Cutting in.** E2's microphone hears his own speaker far louder than a person, so while he talks Gemini is sent silence. Say "Hello Hiwonder" to stop him and speak.
