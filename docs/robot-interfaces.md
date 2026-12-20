@@ -78,7 +78,7 @@ The `ActionGroups/` folder holds many more files (dances, ball catching, stairs)
 | 17 | Large-model scene description |
 | 18 | Large-model weather |
 
-IDs 13..18 are the AI agent modes. They run the voice and vision stack, which is being moved to Google Gemini (see the project notes).
+IDs 13..18 are the AI agent modes. They run the voice and vision stack, which use Google Gemini (see [robot-gemini-setup.md](robot-gemini-setup.md)).
 
 ### Heartbeat
 
@@ -113,6 +113,16 @@ Two methods are added to the robot's `RPCServer.py`. They are not in the factory
 - A second call while one is in progress is refused (`already in progress`).
 - Tested: the refusals and both dry runs. The real `Shutdown` and `Reboot` RPC calls have not been run. When E2 runs, the app uses E2's own shutdown instead (below), which has run on the real robot.
 
+## Small moves (our addition)
+
+Three methods are added by [`robot-patches/tony-motion.py.txt`](../robot-patches/tony-motion.py.txt). The limits are inside them, so a mistake in E2's program cannot command a large or fast movement.
+
+| Method | Arguments | Does |
+|---|---|---|
+| `TonyPose` | `{"arms": {...}, "legs": {...}, "head": {"pitch", "yaw"}, "ms": 600}` | Moves to a small offset from the standing pose. It never walks |
+| `TonyNeutral` | `ms`, `head_only` | Goes back to the standing pose |
+| `TonyImu` | none | The body tilt: `[ax, ay, az, gx, gy, gz]` |
+
 ## Battery
 
 `GetBattery` is added by [`robot-patches/get-battery.py.txt`](../robot-patches/get-battery.py.txt). It returns `[true, <number>, "GetBattery"]`, or `[false, "no reading yet", "GetBattery"]`.
@@ -123,7 +133,7 @@ Two methods are added to the robot's `RPCServer.py`. They are not in the factory
 
 `TonyVolts` is added by [`robot-patches/servo-voltage.py.txt`](../robot-patches/servo-voltage.py.txt). It takes an optional motor number (1 by default) and returns `[true, <millivolts>, "TonyVolts"]`, or `[false, <reason>, "TonyVolts"]`. It reads one motor and never moves it. The file on the robot has a backup beside it, `RPCServer.py.bak-volts`.
 
-The motors are fed from the battery, so this number follows the charger cable, which `GetBattery` does not. It drops while the motors work.
+The motors are fed from the battery, so this number follows the pack and the charger cable, which `GetBattery` does not. It drops while the motors work. E2 reads it while he is still, to see the cable and to correct his battery count upwards (see [design.md](design.md), Battery).
 
 ## Typed messages
 
@@ -143,7 +153,7 @@ E2 serves a small web API next to the factory ports. Like them it has no authent
 
 | Route | Returns |
 |---|---|
-| `GET /status` | State, battery (`percent`, `minutes_left`, and `estimates`: minutes left if E2 only did one kind of thing, as `asleep`, `waiting`, `active` or `moving`), health, what E2 heard and said, motion (`posture`, `fallen`), Gemini calls and errors (and `voice_back_at`: when a used-up voice returns), how he is talking (`talk_mode`, `real_time`), shutdown steps |
+| `GET /status` | State, battery (`percent`, `level`, `source`, `minutes_left` (empty while charging), `charging`, `motor_volts`, `run_minutes`, `confirmed`, `needs_check`, and `estimates`: minutes left if E2 only did one kind of thing, as `asleep`, `waiting`, `active` or `moving`), health, what E2 heard and said, motion (`posture`, `fallen`), the dances (`dance`: `now`, `list`), the "Hey E2" listener (`hey_e2`: `on`, `problem`), Gemini calls and errors (and `voice_back_at`: when a used-up voice returns), how he is talking (`talk_mode`, `real_time`), shutdown steps |
 | `GET /transcript?n=` | The last `n` lines of heard, said, state and battery events |
 | `GET /history?metric=&range=&points=` | A chart series from the saved history: `{metric, range, since, until, min, max, points: [[time, value], ...], markers}`. `metric` is `pct`, `run_min`, `minutes_left`, `cpu_pct`, `load1`, `temp_c`, `mem_pct`, `disk_free_mb`, `wifi_dbm`, `gemini_calls` or `gemini_errors`. `range` is `session`, `24h`, `7d` or `30d`. `min` and `max` are the exact lowest and highest values, not averages. 400 for an unknown metric or range, 503 if history is off |
 | `GET /sessions?n=` | The latest runs, newest first: start, end, how it ended, battery at both ends, length, lines of chat, Gemini calls and errors, highest CPU temperature, and whether it is still running |
@@ -151,8 +161,9 @@ E2 serves a small web API next to the factory ports. Like them it has no authent
 | `GET /services` | 19 named services in three groups (`e2`: E2 and the factory software, `network`: network, clock and remote access, `sound`): running or not, since when, restarts, and whether they start at boot. Also `others`: the names of the other services that run, the system numbers, and the history file's size |
 | `GET /events` | Server-sent events |
 | `GET /snapshot.jpg`, `GET /video` | One camera picture, or an MJPEG stream |
-| `GET /wifi` | The network in use, signal, address, saved networks with their kind, E2's hotspot name and password, and `link`: the five Wi-Fi steps and a summary |
+| `GET /wifi` | The network in use, signal, address, saved networks with their kind, the last switch, and `link`: the five Wi-Fi steps and a summary |
 | `GET /wifi/scan` | Nearby networks (takes about 6 seconds) |
+| `GET /settings` | The switches (`presenting`, `live`, `steps`, `hey_e2`), `voice`, `pitch`, `style`, the list of `voices`, and the `character` text |
 
 **Commands**
 
@@ -161,6 +172,8 @@ E2 serves a small web API next to the factory ports. Like them it has no authent
 | `POST /stop` | none | Stops speaking and moving |
 | `POST /mute` | `{"muted": true}` | Mutes or unmutes the voice |
 | `POST /wake` | none | Wakes E2 from sleep |
+| `POST /listen` | none | Starts a conversation, like a wake word. 409 if E2 is busy |
+| `POST /settings` | any of the names in `GET /settings` | Changes them. `pitch` is 0.8 to 1.4. `character` is up to 4000 characters. 400 for a bad value |
 | `POST /dance` | `{"name": "wave"}` | Runs one dance once. The names are in `dance.list` in `/status`. Answers `ok: false` with a reason when E2 will not. `POST /stop` ends it |
 | `POST /ask` | `{"text": "..."}` | A typed message, up to 300 characters, handled like speech. 409 if E2 is busy, 400 if empty |
 | `POST /getup` | none | Starts a get-up and returns at once (see below) |

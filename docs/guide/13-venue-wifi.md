@@ -56,7 +56,7 @@ flowchart TD
     I -- yes --> J[Try another saved network in range. Go back if it has no internet]
     D --> G{Still no link after 60 s,<br/>and no cable?}
     J --> G
-    G -- yes --> H[E2 says once: please switch on your phone hotspot]
+    G -- yes --> H[E2 asks for your phone hotspot,<br/>again every 3 minutes]
 ```
 
 - **Not joined:** every 10 seconds E2 asks for a new scan (a search for networks). If a saved network is in range, he joins the best one (home before phone hotspot before other). When you switch your phone hotspot on, he joins it within about 10 seconds. There is no limit on the tries.
@@ -64,6 +64,7 @@ flowchart TD
 - **Going back home:** E2 stays on the hotspot until you switch it off or restart him.
 - **A network cable is plugged in:** E2 does not try another network for these failures, and does not speak the hotspot reminder.
 - **No address:** a missing IPv4 address counts as a failed join (`ipv4.may-fail no`, 20-second limit).
+- **Weak access point:** inside one network he does move. At -70 dBm or weaker, if another access point of that network is at least 10 dB stronger, he joins it. He does this only while idle and not presenting, at most once in 5 minutes. (An access point is one box that sends the Wi-Fi signal.)
 - **Retry forever:** every saved network is set to retry without limit (`connection.autoconnect-retries 0`). Without this setting, NetworkManager stops after 4 failed tries.
 
 Four rules keep the robot reachable:
@@ -116,7 +117,7 @@ The robot then joins it anywhere when no home network is in range.
 ## Step 3: at a new place
 
 1. Switch your phone hotspot on. Keep it on, with no timeout.
-2. Switch the robot on. He scans every 10 seconds and joins the hotspot by himself. If he finds no saved network for 60 seconds and no cable is plugged in, he says: "I cannot find a Wi-Fi I know. Please switch on your phone hotspot." If he has a network but no internet, he says: "I cannot reach the internet. Please switch on your phone hotspot." He can say these offline only after he has had internet once, because he saves them then.
+2. Switch the robot on. He scans every 10 seconds and joins the hotspot by himself. If he finds no saved network for 60 seconds and no cable is plugged in, he says: "I am awake, but I cannot reach the network. Please switch on your phone hotspot." If he has a network but no internet, he says: "I am awake, but I cannot reach the internet. Please bring me closer to the Wi-Fi, or switch on your phone hotspot." He says it again every 3 minutes (only once while presenting). He saves these sentences while he has internet. With none saved yet, he gives two sad beeps.
 3. Open the app on the same phone. It finds him on the hotspot network. If it does not, tap **Enter address** and type the address the phone shows for him.
 4. To use the venue's own Wi-Fi instead, open **Wi-Fi**, add it, and tap **Use**.
 
@@ -133,6 +134,6 @@ If the hotspot does not work, plug in a network cable. That is the way back in.
 ## What is not tested yet
 
 - The seeking has run on the real robot for the home network only. The repair (joined, but no address) has not run on a real failure. Both are also tested against a pretend `nmcli` on a laptop (the Wi-Fi tests in `robot/tests/test_tony.py`).
-- E2 stays on the network he joined while it works. He does not move to a better one. If you bring him home while your phone hotspot is still on, he stays on the hotspot and uses your mobile data. Switch the hotspot off at home.
+- E2 does not leave a working network for a better network. If you bring him home while your phone hotspot is still on, he stays on the hotspot and uses your mobile data. Switch the hotspot off at home.
 - Joining a phone hotspot has not been tested on the robot.
 - We did one reboot (restart) with `wifi.service` turned off. The robot came back on its home Wi-Fi by itself. One boot proves little, because the old failures came and went. Keep a network cable ready as a way back in when you test.

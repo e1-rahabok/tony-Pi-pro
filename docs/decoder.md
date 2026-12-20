@@ -44,9 +44,24 @@ How sure are we? **Seen** means we saw it in our own logs and the meaning fits w
 | `GetBattery` about 38,300 | A raw number from the controller board. It does not follow the real battery. Do not use it (B1 in [issues.md](issues.md)). | Seen |
 | `GetRunningFunc` always answers `[True, [0]]` | It never says which mode is loaded (B2). | Seen |
 
+## Gemini errors
+
+The app shows these. [gemini.md](gemini.md) says more.
+
+| Message | Plain meaning | How sure |
+|---|---|---|
+| `HTTP 429` | A limit of one model is used up. | Standard. Seen. |
+| `HTTP 402` | The credit is gone. | Standard |
+| `HTTP 401` or `403` | The key is wrong, blocked or not yet active. | Standard |
+
 ## E2
 
 | Message | Plain meaning |
 |---|---|
 | "I did not catch anything (recorded but no clear words)" | Sound was recorded and sent, and Gemini gave back no words. The room was noisy or the voice was too quiet. |
-| "Quiet, so I closed the conversation" | You said nothing for 30 seconds after the last answer. |
+| "Quiet, so I closed the conversation" | You said nothing for 30 seconds after the last answer (10 seconds in presenting mode, in a live conversation). |
+| "live voice unavailable" or "live voice stopped" | The live connection to Gemini could not be made, or broke. He then works turn by turn, or closes the conversation. |
+| "Gemini would not answer, so I started the conversation again" | Gemini gave its stock refusal. E2 opened a fresh conversation and asked again. |
+| "My Wi-Fi is weak here (… dBm). Joining a stronger access point" | He is moving to a stronger access point of the same network. |
+| "the charger cable went in" or "came out" | The motor voltage jumped up or down. |
+| "the voltage has fallen, so he is not being charged" | The voltage fell well below its best on the cable. |

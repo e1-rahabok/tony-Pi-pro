@@ -26,6 +26,7 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 - What E2 heard and said (`/status`, `/transcript`) and the saved chat of earlier runs (`/sessions/<id>/chat`).
 - The names of the saved Wi-Fi networks. Passwords of saved networks are never sent back.
 - Battery, CPU, Wi-Fi signal, which services run, and the Gemini counts.
+- How he talks: the voice and the character text (`GET /settings`).
 
 ### What anyone on the same network can do
 
@@ -36,6 +37,8 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 - **Change the network.** They can add a Wi-Fi network, switch the robot to it, or forget one. A robot moved to somebody else's network is out of reach of you.
 - Tell E2 the battery was **charged** or give a voltage. A false "charged" can let the pack run flat.
 - **Delete the saved history** (`POST /history/clear`).
+- **Change how he talks and behaves** (`POST /settings`), make him **listen** (`POST /listen`), or make him **get up** (`POST /getup`).
+- **Ask him what he knows.** E2 gives Gemini the facts about the owner, the facts he remembers and notes from earlier chats, so a question to him can bring them out.
 
 ### What leaves the robot
 
@@ -43,7 +46,7 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 - **Google searches.** To answer, Gemini may search Google with words from your question.
 - **While E2 waits, his microphone is open** for "Hey E2". A small model on the robot listens for those words only. Nothing is recorded or sent. The **"Hey E2"** switch in the app turns this off.
 - **Speech and camera pictures go to Google** (Gemini) over HTTPS, to be understood. During a conversation the microphone is streamed, with a picture every 2 seconds. A picture goes with every typed message.
-- **Anyone on the same network can change how E2 talks** (`POST :9040/settings`) and start him listening (`POST :9040/listen`). Like the other ports, these have no password. Read Google's terms for the API you use.
+- **What E2 knows goes with his questions to Google:** the lines in `owner.txt` (facts about the owner), the facts he has remembered, notes from earlier chats, and the date, time and city. Read Google's terms for the API you use.
 - **Photos you ask for go to E2's own Google Photos account.** The sign-in token can only add pictures. It cannot read the library.
 - We know of no other place our code sends data. We did not check what the factory software sends.
 
@@ -112,6 +115,7 @@ None of these is in this repository. Your home Wi-Fi name is private too. Exampl
 | Gemini key | `/etc/tonypi/gemini.env` on the robot | root. systemd loads it into E2's environment, so a program running as `pi` can read it from there |
 | Saved Wi-Fi names and passwords, and hotspot passwords | NetworkManager's files, `/etc/NetworkManager/system-connections/` | root |
 | Google Photos token | `google_token.json` in E2's data folder | the `pi` user (mode 600). It is copied over SSH by the deploy script, once |
+| Facts about the owner | `owner.txt` in E2's data folder | the `pi` user |
 | Chat history, last recording | `history.db`, `tony.db`, `last_listen.wav` in E2's data folder | the `pi` user. The history file holds conversations and is never committed |
 
 On the robot, the `pi` user has `sudo` with no password (the factory default). **Anyone who can log in as `pi` owns the robot.**
@@ -160,7 +164,7 @@ This is not a security audit.
 
 - No independent review.
 - No penetration test.
-- No full check of the factory software. We read parts of it and listed what we found in [issues.md](issues.md). It is Hiwonder's. We changed it only with small patches, kept as text in `robot-patches/`. We cannot say that code is free of holes.
+- No full check of the factory software. We read parts of it and listed what we found in [issues.md](issues.md). It is Hiwonder's. We changed it in small ways: new commands, kept as text in `robot-patches/`, and the factory chat's move to Gemini ([robot-gemini-setup.md](robot-gemini-setup.md)), which is kept only on the robot. We cannot say that code is free of holes.
 - No test of the Raspberry Pi OS, of SSH settings, or of what an attacker on the same Wi-Fi could really reach.
 - We did not test how the robot behaves under a flood of requests.
 - We cannot prove that none of the software we use (Python packages, the app's libraries, Gemini's client) has a fault.

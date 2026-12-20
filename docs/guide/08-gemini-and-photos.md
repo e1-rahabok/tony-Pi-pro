@@ -20,7 +20,7 @@ flowchart TB
 
 | Job | Model used |
 |---|---|
-| Talk back and forth, after "Hey E2" | `gemini-live-1` |
+| Talk back and forth, after a wake word | `gemini-live-1` |
 | Understand typed messages, look at the camera and think | `gemini-3.5-flash-lite` |
 | Speak a sentence | `gemini-3.8-flash-lite-tts`, voice "Leda" |
 
@@ -29,7 +29,7 @@ flowchart TB
 A **model** is one version of the AI. Model names change. If a model stops working, do this:
 
 1. Open <https://ai.google.dev/gemini-api/docs/models> and pick a current model.
-2. Set `TONY_TEXT_MODEL` or `TONY_TTS_MODEL` to it ([chapter 7](07-e2-on-the-robot.md)).
+2. Set `TONY_TEXT_MODEL`, `TONY_TTS_MODEL` or `TONY_LIVE_MODEL` to it ([chapter 7](07-e2-on-the-robot.md)).
 
 ### Get a key
 
@@ -53,7 +53,7 @@ A common mistake is to pay in one project while the key belongs to another. The 
 
 1. On the robot, say "Hello Hiwonder". Wait for the chime (a short sound). Then ask a question. Or type a message in the app.
 2. Open `http://<robot-ip>:9040/status`.
-3. Look at the `gemini` section. `calls` should go up. `errors` should stay at 0.
+3. Type a message in the app. In the `gemini` section, `calls` should go up and `errors` should stay at 0. Live conversation is not counted in these numbers.
 
 ### Cost
 
@@ -123,7 +123,7 @@ Then delete extra copies of the token from your laptop if you do not need them. 
 
 ### Test it
 
-1. Ask E2 to take a photo, or ask him to "remember this".
+1. Ask E2 to "take a photo".
 2. Open <https://photos.google.com> as the robot's account.
 3. Look for the picture.
 

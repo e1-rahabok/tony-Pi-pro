@@ -146,6 +146,7 @@ CHARGE_SAMPLE_SECONDS = 2
 CHARGE_SETTLE_SECONDS = 6            # wait this long after arms or legs move
 CHARGE_GAP_SECONDS = 120             # two levels further apart in time are not compared
 CHARGE_REMEMBER_SECONDS = 600        # after a restart of E2's service, remember the cable for this long
+MOTOR_VOLTS_MARGIN = 0.3             # taken off the motors' voltage before it may raise the battery count
 CHARGE_CREDIT = 0.5                  # minutes of run time given back per minute on the cable (a guess: not measured)
 BATTERY_SENSOR_TRUSTED = os.environ.get("TONY_BATTERY_SENSOR_TRUSTED", "0") == "1"
 RUN_SHUTDOWN_MINUTES = float(os.environ.get("TONY_RUN_SHUTDOWN_MINUTES", "60"))

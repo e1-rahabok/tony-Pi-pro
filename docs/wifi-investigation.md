@@ -15,7 +15,7 @@ Read from the router's log and the robot's journal.
 
 **Two traps when reading the log:** `status_code=16` does not show that the access point refused the robot, because this driver reports 16 for every failed connect. And a longer address time limit is unlikely to help, because the router's offer was sent within a second.
 
-**What E2 does about it:** joined at -70 dBm or weaker, with another access point of the same network at least 10 dB stronger, he joins that one (only while idle, at most once in 5 minutes). It shortens the time on a weak access point. It does not stop the failed join. If it happens again, the next step is a test with steering switched off on the router.
+**What E2 does about it:** when joined at -70 dBm or weaker, with another access point of the same network at least 10 dB stronger, he joins that one (only while idle, at most once in 5 minutes). It shortens the time on a weak access point. It does not stop the failed join. If it happens again, the next step is a test with steering switched off on the router.
 
 ## 1. What happened
 
@@ -77,7 +77,7 @@ The home network is a mesh of four routers (TP-Link HB710). Each router is a "no
 **On the robot (done)**
 1. **The factory `wifi.service` is off.** `tools/deploy_tony.sh --disable-vendor-wifi` does it, and only if a saved network exists. It is reversible (`sudo systemctl enable wifi.service`). This removes the trigger.
 2. **No IPv4 address now counts as a failed join.** Every saved Wi-Fi profile has `ipv4.may-fail no` and a 20-second `ipv4.dhcp-timeout`. If no address comes, the join fails and NetworkManager tries again, possibly on another node.
-3. **E2 has a Wi-Fi watchdog.** It checks the five steps, names a failed step once, and joins again after 40 seconds of failure (at most once a minute and 3 times in 10 minutes). When the network is not joined, it scans every 10 seconds and joins the best saved network in range, with no limit. A network that does not work is left for another saved network in range, if that one reaches the internet. With no usable Wi-Fi for 60 seconds and no cable, it says once that it needs the phone hotspot. See [design.md](design.md), Network.
+3. **E2 has a Wi-Fi watchdog.** It checks the five steps, names a failed step once, and joins again after 40 seconds of failure (at most once a minute and 3 times in 10 minutes). When the network is not joined, it scans every 10 seconds and joins the best saved network in range, with no limit. A network that does not work is left for another saved network in range, if that one reaches the internet. With no usable Wi-Fi for 60 seconds and no cable, it asks for the phone hotspot, and again every 3 minutes. See [design.md](design.md), Network.
 4. **Network order.** NetworkManager's `autoconnect-priority` is **100** for home, **50** for a phone hotspot and **10** for any other place. The app's Wi-Fi screen sets it with a Home / Phone hotspot / Other label on each saved network. Only the plain home network name is saved. The robot's Wi-Fi chip is Wi-Fi 5, so it cannot use a Wi-Fi 7 name.
 5. **The Wi-Fi country matches where the robot is.** It is set with `sudo raspi-config nonint do_wifi_country SG`, which also writes it to the boot command line. The factory image had it set to HK. The nodes of a mesh router can announce different countries, so this may not end the flipping.
 

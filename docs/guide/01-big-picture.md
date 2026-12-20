@@ -68,7 +68,7 @@ sequenceDiagram
     E2->>E2: noted in memory, shown in the app's chat
 ```
 
-A reply takes about 5 to 7 seconds. Most of this time is for two things. The recording waits for you to finish speaking. Then there are three round trips to Google (send and get an answer). You speak, you wait, then it answers. It is not a live phone call.
+The picture above shows **turn by turn**, which typed messages use. In a **live conversation**, which starts after a wake word, your voice goes to Gemini as you speak, and the answer starts about a second after you stop. You still take turns: he does not hear you while he talks.
 
 ## The two programs on the robot
 
@@ -134,7 +134,7 @@ Read this once. Every term below is used later.
 | **mDNS / discovery** | Finding a device without knowing its address. |
 | **Servo** | A small motor that moves a joint to an exact angle. The robot has many. |
 | **IMU** | A tilt and motion sensor. The robot uses it to know if it is standing or lying down. |
-| **Wake word** | A phrase ("Hello Hiwonder") the voice module listens for all the time. |
+| **Wake word** | A phrase that wakes him: "Hello Hiwonder" (the voice module listens for it) or "Hey E2" (software on the robot). |
 | **ASR** | Automatic speech recognition: speech to text. |
 | **TTS** | Text to speech. |
 | **LLM** | Large language model: an AI that reads and writes text. Gemini is one. |

@@ -286,7 +286,7 @@ private fun CameraPane(session: RobotSession, asleep: Boolean, modifier: Modifie
     ) {
         val f = frame
         if (asleep) {
-            Text("E2 is asleep and his camera is off.\nSay \"Hello Hiwonder\" to wake him.", color = Brand.Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
+            Text("E2 is asleep and his camera is off.\nSay \"Hey E2\" or \"Hello Hiwonder\" to wake him.", color = Brand.Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
             return@Box
         }
         if (f != null && status != VideoStatus.IDLE) {

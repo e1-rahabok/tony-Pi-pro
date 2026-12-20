@@ -191,17 +191,17 @@ class Ledger:
         self.save(clean=False)
         return p
 
-    def raise_from_volts(self, volts, gap=None):
+    def raise_from_volts(self, volts, gap=None, margin=None):
         """At start-up: when the board's voltage says the pack is at least `gap` points fuller than the count, trust the voltage.
         It only ever raises the count, so it cannot make E2 run flat. Returns the new percent, or None when nothing changed."""
         gap = config.BATTERY_ANCHOR_GAP_PERCENT if gap is None else gap
-        p = percent_exact(volts - config.BATTERY_ANCHOR_MARGIN_VOLTS)
+        p = percent_exact(volts - (config.BATTERY_ANCHOR_MARGIN_VOLTS if margin is None else margin))
         if p is None or p < self.percent() + gap:
             return None
         span = 100.0 - config.BATTERY_SHUTDOWN_PERCENT
         with self.lock:
             self.run_seconds = max(0.0, (100.0 - min(p, 100.0)) / span * self.budget_s)
-            self.known = True; self.needs_check = False
+            self.known = True; self.needs_check = False; self.confirmed = True       # the voltage answers the question
         self.save(clean=False)
         return p
 

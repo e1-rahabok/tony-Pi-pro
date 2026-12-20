@@ -32,6 +32,16 @@ exit
 
 A service is a program that runs in the background. E2's service file reads the key file at start. The factory software can use the same file. The factory chat was moved from OpenAI to Gemini. To learn how, see `docs/robot-gemini-setup.md`.
 
+## Add our commands to the factory software (once)
+
+Four files in [`robot-patches/`](../../robot-patches/) add commands to the factory program `/home/pi/TonyPi/RPCServer.py`. E2 needs them to move his head and body, to feel a tilt, to read the motors' voltage and to shut down.
+
+1. Make a copy of `RPCServer.py` first.
+2. Paste the files into it in this order: `get-battery.py.txt`, `power-control.py.txt`, `tony-motion.py.txt`, `servo-voltage.py.txt`. The first lines of each file say where.
+3. Restart the factory service: `sudo systemctl restart tonypi.service`.
+
+A factory update can remove them.
+
 ## Step 2. Deploy
 
 Deploy means to copy the program to the robot and set it up. Run this from the repository folder on your laptop:
@@ -143,7 +153,10 @@ You change what E2 does with **environment variables** in the service. A variabl
 | `TONY_RUN_SHUTDOWN_MINUTES` | `60` | Minutes from a full battery to the 20 % line. Measure yours, then set it. |
 | `TONY_MAY_REMEMBER` | one name | Names he may learn faces for. |
 | `GEMINI_TTS_GAIN` | `0.275` | Voice loudness. Raise it to be louder. |
-| `ASR_SILENCE_DURATION` | `1.6` | A pause this long (in seconds) ends your turn to speak. |
+| `ASR_SILENCE_DURATION` | `1.6` | Turn by turn only: a pause this long (in seconds) ends your turn to speak. |
+| `TONY_LIVE` | `1` | `0` turns live conversation off. The app's **Live voice** switch does the same. |
+| `TONY_LIVE_SILENCE_MS` | `700` | Live conversation only: a pause this long (in thousandths of a second) ends your turn. |
+| `TONY_LIVE_MODEL` | `gemini-live-1` | Which Gemini model holds the live conversation. |
 | `TONY_TEXT_MODEL`, `TONY_TTS_MODEL`, `TONY_TTS_VOICE` | see `config.py` | Which Gemini models and voice. |
 | `TONY_TTS_STYLE`, `TONY_TTS_PITCH` | a three-year-old, `1.1` | How the voice should sound, and how much higher to play it. |
 
@@ -188,22 +201,26 @@ stateDiagram-v2
     [*] --> Normal: switch on (carries on from the saved record)
     Normal --> Low: 30 percent (says so once)
     Low --> Critical: 25 percent (stays still)
-    Critical --> ShuttingDown: 20 percent for 60 s
+    Critical --> ShuttingDown: 20 percent for 3 minutes
     ShuttingDown --> [*]: says goodbye, saves, powers off
 ```
 
-E2 does not shut down in the first minute after boot (start-up). A motor start can make the voltage drop for a short time. The 3-minute wait stops this from causing a shutdown.
+E2 does not shut down in the first minute after boot (start-up). The 3-minute wait gives you time to say "I am charged".
 
-**The charger cable.** Plug it in or pull it out while E2 is standing still, and within a few seconds he says "Yum! I am charging now" or "Okay, my cable is out". While he knows he is charging, he does not warn or shut down. He notices only the moment the cable moves. He does not see a cable that was already in when you switched him on.
+**The charger cable.** Plug it in or pull it out while E2 is standing still, and within a few seconds he says "Yum! I am charging now" or "Okay, my cable is out". He says it when asleep too, but not while presenting. While he knows he is charging, he does not warn or shut down, and he gives some run time back (a guess). He notices only the moment the cable moves. He does not see a cable that was already in when you switched him on.
 
-**The battery record.** The robot's own battery number is wrong. So E2 counts the minutes he has **run since the last charge**. A minute asleep counts less than a minute of talking, and a minute of moving counts more. He saves this count every 30 seconds, in a file on the robot (`battery_state.json`). So a restart or a power-off does not reset it. A restart must not set the estimate back to full, because the pack may be low. So **only a person can say the pack was charged**:
+**The battery record.** The robot's own battery number is wrong. So E2 counts the minutes he has **run since the last charge**. A minute asleep counts less than a minute of talking, and a minute of moving counts more. He saves this count every 30 seconds, in a file on the robot (`battery_state.json`). So a restart or a power-off does not set the estimate back to full.
+
+The motors report a real voltage. If it says the pack is much fuller than the count, E2 raises the count. He never lowers it this way ([design.md](../design.md), Battery). You can also tell him:
 
 - Say: "I am charged" (or "I charged you", "the battery is full").
 - Or tap **Charged** under the gauge in the app.
-- After charging, always tell him. If you do not, he keeps the old low count and may shut down.
+- After charging, tell him. The voltage check is careful, so the count can stay low.
 - Or tap **Set voltage** and type the number on the robot's display, for example 11.5. E2 sets his estimate from this number.
 
-Sometimes the last run ended with a flat (empty) battery. Or it ended without a clean stop while the estimate was already low. Then E2 asks at the next wake-up: "Did you charge me? Please say: I am charged." If nobody answers, he powers off again cleanly after about a minute. This protects a pack that is really flat. The app shows "Charge not confirmed" until you tell him.
+Sometimes the last run ended without a clean stop while the estimate was under 70 %. Then E2 asks at the next wake-up: "Did you charge me? Please say: I am charged." The app shows "Charge not confirmed" until you tell him. He does not ask if the motors' voltage has already raised the count.
+
+If the estimate is still at 20 % or lower after the voltage check at switch-on, he does not wake up. He warns you, and powers off cleanly after 3 minutes unless you say "I am charged". This protects a pack that is really flat.
 
 The estimate is still a guess: 60 minutes from full to the 20 % line. Measure your own run time and set `TONY_RUN_SHUTDOWN_MINUTES`. A new robot has no record. So after the first charge, tell him in the same way.
 

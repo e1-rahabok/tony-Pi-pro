@@ -24,7 +24,7 @@ flowchart LR
 | Daily limit at Tier 1 | High: 5,000 requests a day for `gemini-live-1` | **Low for the voice: we saw 100 sentences a day** for each speech model |
 | Google's guide | [Live API](https://aistudio.google.com/docs/live-api) | [Speech generation](https://aistudio.google.com/docs/speech-generation) |
 
-E2 uses the live conversation after "Hey E2". He uses turn by turn for typed messages, for things he says by himself (greetings, warnings), and when the live model does not connect.
+E2 uses the live conversation after a wake word ("Hello Hiwonder" or "Hey E2"). He uses turn by turn for typed messages, for things he says by himself (greetings, warnings), and when the live model does not connect.
 
 ## The models E2 uses
 
@@ -67,7 +67,7 @@ Limits count **per project**, not per key. A second key in the same project give
 - A connection that receives nothing for 120 seconds is closed.
 - With camera pictures, a session ends after 2 minutes unless you turn on *context window compression*. E2 turns it on.
 - Sound goes in as 16 kHz and comes out as 24 kHz, 16-bit, one channel. Pictures: at most one per second.
-- On a loudspeaker the model can hear itself and think you are talking. You need echo cancellation or headphones. E2's is not good enough, so he does not listen for a cut-in while he speaks.
+- On a loudspeaker the model can hear itself and think you are talking. You need echo cancellation or headphones. E2's is not good enough, so while he speaks Gemini is sent silence. To cut in, say "Hello Hiwonder": the voice module hears it.
 
 **Speech** ([speech generation](https://aistudio.google.com/docs/speech-generation))
 

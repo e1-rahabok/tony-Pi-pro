@@ -48,9 +48,9 @@ The guide starts from zero. You do not need to know Android programming, and you
 | `core/` | The app's logic without any Android code, with unit tests |
 | `robot/tony/` | E2's own program (Python) that runs on the robot |
 | `robot-patches/` | Small changes to the factory software, as text (the factory source is not copied here) |
-| `tools/` | Scripts: deploy to the robot, a pretend robot, a pretend E2, a read-only robot probe, Google sign-in |
+| `tools/` | Scripts: deploy to the robot, one-command tests, set up "Hey E2", a pretend robot, a pretend E2, a read-only robot probe, Google sign-in |
 | `docs/guide/` | The step-by-step guide |
-| `docs/*.md` | Reference: design, robot protocol, tests, known issues, security, roadmap, glossary |
+| `docs/*.md` | Reference: design, robot protocol, [Google Gemini](docs/gemini.md), tests, known issues, security, roadmap, glossary |
 
 ## Rules
 

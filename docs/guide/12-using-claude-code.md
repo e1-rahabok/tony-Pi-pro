@@ -53,7 +53,7 @@ With good rules, you do not have to repeat yourself. Good rules also help stop u
 | **Ask it to test.** "Run the tests." "Run the app against the fake robot." | Claims need proof. |
 | **Check on the real thing.** Look at the phone screen. Look at the robot's log (its record of events). | We found several wrong claims this way (a "goodbye that was not spoken", a battery that read 0 %). |
 | **Ask what it has not checked.** | A good summary lists what was **not** tested. |
-| **Do not paste passwords or keys into the chat.** Keep them in files on the robot, Use a sign-in that gives a token (a digital pass) that you can cancel. | The chat is not a safe place for secrets. |
+| **Do not paste passwords or keys into the chat.** Keep them in files on the robot. Use a sign-in that gives a token (a digital pass) that you can cancel. | The chat is not a safe place for secrets. |
 | **Give permission in small steps.** Let it read freely. Approve each file change, install and robot command until you trust that kind of step. | You keep control. |
 | **Commit often.** Small commits with clear messages. | You can go back. |
 

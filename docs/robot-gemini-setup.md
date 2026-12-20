@@ -2,6 +2,8 @@
 
 English mode runs entirely on Google Gemini. No OpenAI service is used. This document holds no secrets; the Gemini key lives only on the robot.
 
+It is mostly about the **factory chat**, which we moved from OpenAI to Gemini. E2's own program uses the same key, and also `gemini-live-1` for live conversation and a spare speech model ([gemini.md](gemini.md)).
+
 ## What runs on Gemini
 
 | Function | Model |
@@ -30,6 +32,8 @@ The language and vision calls use Gemini's OpenAI-compatible endpoint (`https://
 The WonderEcho Pro appears as two devices. One is a USB sound card (ALSA card 2, also set as `AUDIODEV` in the service). The other is a CH340 serial port at `/dev/ttyUSB0`, which carries the wake-word signal. All the robot's code that uses the module expects `/dev/ttyUSB0`.
 
 ## Volume
+
+These settings are for the factory chat. E2's own gain is 0.275.
 
 - Speaker mixer: `amixer -c 2 sset Speaker 75%`.
 - Gemini's voice is scaled down in software by `GEMINI_TTS_GAIN` (default `0.25`, about 12 dB quieter) because it is louder than the vendor's built-in recorded prompts. Change the default in `google_speech.py`, or set `GEMINI_TTS_GAIN` in the service environment, then restart the service.

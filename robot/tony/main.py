@@ -150,13 +150,40 @@ class Tony:
             self.event("battery", "count said %d%%, the board's %.2f V says about %d%%: using the voltage" % (round(before), self.volts, round(raised)))
         return raised
 
+    def use_motor_volts(self):
+        """The motors' voltage is a real reading of the pack; the count is only running time. When the voltage says the pack
+        is much fuller than the count (he was charged while off, say), believe the voltage. It never lowers the count."""
+        volts = self.charger.volts
+        if not volts or self.charger.charging or config.BATTERY_SENSOR_TRUSTED:
+            return None
+        before = self.ledger.percent()
+        raised = self.ledger.raise_from_volts(volts, margin=config.MOTOR_VOLTS_MARGIN)
+        if raised is not None:
+            self.battery_notice = ""; self.stop_since = None
+            self.event("battery", "the count said %d%%, but the motors get %.2f V, about %d%%: using the voltage"
+                       % (round(before), volts, round(raised)))
+        return raised
+
+    def measure_battery_at_start(self):
+        """Before he moves or says anything about his battery. The maker's program may still be starting, so try a while."""
+        for _ in range(30):
+            volts = self.motion.volts()
+            self.charger.add(time.monotonic(), volts, volts is not None)
+            if self.charger.volts:
+                break
+            time.sleep(0.5)
+        self.use_motor_volts()
+
     def watch_charger(self):
         """Read the motors' supply voltage while he is still and quiet, and notice the cable going in or out."""
         last_move = getattr(self.motion, "last_move", 0.0)
         quiet = (self.state == "idle" and not self.performing and
                  time.monotonic() - last_move >= config.CHARGE_SETTLE_SECONDS)
         volts = self.motion.volts() if quiet else None
-        news = self.charger.add(time.monotonic(), volts, quiet)
+        now = time.monotonic()
+        news = self.charger.add(now, volts, quiet)
+        if self.charger.level_at == now:          # a fresh steady reading
+            self.use_motor_volts()
         if not news:
             return
         words = {"in": "the charger cable went in", "out": "the charger cable came out",
@@ -926,6 +953,7 @@ class Tony:
             self.read_battery()
             time.sleep(0.5)
         self.anchor_battery()
+        self.measure_battery_at_start()
         if self.level() in ("critical", "stop"):
             self.event("battery", "too low to wake up (%s%%)" % self.pct_text())
         else:

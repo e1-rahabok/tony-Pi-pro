@@ -47,11 +47,16 @@ We did **not** write the robot's software from nothing. The factory software (th
 | **Moves as he talks** | His head, arms and legs move a little while he speaks. He takes one little step forward and back now and then, but does not walk. A break dance at wake-up can be switched on. | A child does not stand still. |
 | **Dance button** | The factory's four music dances and a few short moves. You start them from the app. They run one at a time, and you can press Stop. | A class can see him dance without voice commands. |
 | **Personality and voice** | A "character sheet" (a text of instructions) tells Gemini to be a three-year-old super genius with Google as his brain: childlike to chat with, and able to explain things properly. The voice is a youthful one, told to talk like a small child. | It makes him nice to be with. |
-| **Conversation that stays open** | A wake word is a phrase that wakes him. After the wake word, he listens for 30 seconds. You can ask again with no wake word. | Saying "Hello Hiwonder" every time is tiring. |
-| **Better listening** | The level that starts a recording follows the room's noise. A short pause does not cut you off. E2 makes quiet speech louder before sending it. | The first version missed words in a noisy room. |
+| **Live conversation** | After a wake word, your voice goes to Gemini as you speak, and he answers in about a second. | A talk without long waits. |
+| **Two wake words** | "Hello Hiwonder" (the voice module) and "Hey E2" (software on the robot). | He has a name of his own. |
+| **Conversation that stays open** | A wake word is a phrase that wakes him. After it, he listens for 30 seconds. You can ask again with no wake word. | Saying a wake word every time is tiring. |
+| **Better listening** | In turn by turn, the level that starts a recording follows the room's noise. A short pause does not cut you off. E2 makes quiet speech louder before sending it. | The first version missed words in a noisy room. |
 | **Remembers people** | A small database (an organised store of data) keeps notes. A face-recognition model (a program that knows faces) can learn faces you allow. | He should know who he is talking to. |
 | **Own Google account and Google Photos** | When you ask, he takes a picture. He uploads it to Google Photos in his own account. The permission is "add only". | Photos are not lost if the robot breaks. He cannot read or delete anything in the account. |
-| **Battery: percent and minutes** | He shows an estimate (a careful guess) such as "~78 %, about 47 minutes". It is based on how long he has run. He warns at 30 % and 25 %. At 20 % he does a clean shutdown (a safe power off). | We found that the robot's battery sensor is wrong (see below). An empty battery can damage the memory card. |
+| **Battery: percent and minutes** | He shows an estimate (a careful guess) such as "~78 %, about 47 minutes". It is based on how long he has run since the last charge. The motors' voltage can correct it upwards. He warns at 30 % and 25 %. At 20 % he does a clean shutdown (a safe power off). | We found that the robot's battery sensor is wrong (see below). An empty battery can damage the memory card. |
+| **Sees the charger cable** | He says when the cable goes in or out. While charging he gives no battery warning and does not shut down. | No false alarms on the charger. |
+| **Never just silent** | With no network, or with the day's speech used up, he plays a saved sentence or two beeps. | A silent robot looks broken. |
+| **Weak Wi-Fi** | He moves from a weak access point to a much stronger one of the same network. | He is often carried around. |
 | **Clean shutdown, with steps** | He stops moving and says goodbye. He stops the factory software and saves files. Then he powers off. He reports each step. | If power stops while the robot writes files, the operating system (its main software) can break. |
 | **Sleep mode** | After 3 quiet minutes the camera turns off. He stops making small movements. He keeps standing. To wake him, say the wake word, type a message, or press the app's Wake button. | Saves power and heat. |
 | **Safe updates** | New code is copied to a new folder and checked. Then one rename puts it in place. The memory database uses safe-write settings. | A power cut during an update must not break the robot. |
@@ -63,9 +68,9 @@ We did **not** write the robot's software from nothing. The factory software (th
 
 The control board (the circuit board that controls the motors) reports a battery number. It read about "12.6 V" when the pack was full **and** when it was almost empty. So it does not follow the real battery.
 
-E2 uses a **run-time estimate** instead. It assumes a full battery at switch-on. Then it counts down over 60 minutes to the 20 % line. The app marks this estimate with "~".
+E2 uses a **run-time estimate** instead. It counts the minutes he has run since the last charge, and saves the count, so a restart does not reset it. The app marks this estimate with "~". The motors report a voltage that does follow the pack. E2 uses it to correct the count upwards ([design.md](../design.md), Battery).
 
-The weak point is this. After a restart, the estimate starts again at 100 %. So it can be too high. The proper fix is to measure a full discharge once (use the battery from full to empty). This is still to do.
+The weak point is this. The count is a guess. We have not yet measured a full run from full to empty.
 
 ## What we changed in the app
 
@@ -96,7 +101,11 @@ Discovery means the app finds the robot by itself. Some networks block it. If it
 |---|---|
 | **Camera** (top left) | What the robot sees, with a LIVE label. It is small on purpose, so the other panels fit. When E2 is asleep, it says so. |
 | **Health** (bottom left) | A battery ring in percent and minutes. Then E2's state, Wi-Fi strength and CPU (main processor) temperature. Then Gemini calls, errors and the camera state. Then who he sees, when he was last woken, and if face recognition is ready. Tap it to open the full Health view. |
-| **Gemini chat** (right) | Green **Heard** bubbles show what E2 understood from your voice. Purple **E2** bubbles show what he said. Use them to check that he really understood you. |
+| **Gemini chat** (right) | Green **Heard** bubbles show what E2 understood from your voice. Purple **E2** bubbles show what he said. A line above them says whether he is talking in real time or turn by turn. |
+| **Voice used up** (top) | A yellow line shows only while his voice is used up for the day, with the time it comes back. |
+| **Charged** and **Set voltage** (in Health) | Tell E2 the pack is charged, or type the voltage from the robot's display. |
+| **Dance** | Starts one dance. |
+| **Character** (top) | Change how he talks and behaves. |
 | **Type to E2** | Type a message instead of speaking. E2 handles it the same way as speech. |
 | **Mute and Wake** | Mute stops him speaking. Wake turns the camera on after sleep. |
 | **STOP** | A large bar at the bottom. You can always see it. |
@@ -140,8 +149,8 @@ The last step cannot be proved. A robot that is off cannot say "I am off". So we
 ## What we did **not** do
 
 - E2 does not walk across a room. The head, arm and leg moves have run on the real robot, on the floor, with a person near.
-- Live two-way voice (you can interrupt him) is not built. He waits for you to finish before he answers.
-- The voice module (the robot's listening part) only knows "Hello Hiwonder". "Hey E2" is heard by software on the robot instead, and it can miss or mishear. To cut in while he talks, "Hello Hiwonder" is still the way.
-- Wi-Fi for a new place (hotel, office) is built ([chapter 13](13-venue-wifi.md)). It has saved networks in an order and a Wi-Fi screen in the app. It has a watchdog (a program that checks for problems) on the robot. The seeking, the repair and the phone-hotspot join have not been tested on a real failure.
+- You cannot just talk over him. While he talks he does not hear you. Say "Hello Hiwonder" to cut in.
+- The voice module (the robot's listening part) only knows "Hello Hiwonder". "Hey E2" is heard by software on the robot instead, and it can miss or mishear.
+- Wi-Fi for a new place (hotel, office) is built ([chapter 13](13-venue-wifi.md)). It has saved networks in an order and a Wi-Fi screen in the app. It has a watchdog (a program that checks for problems) on the robot. Seeking has run on the robot, including a real drop. The repair and the phone-hotspot join have not.
 
 Next: [1. The big picture](01-big-picture.md).

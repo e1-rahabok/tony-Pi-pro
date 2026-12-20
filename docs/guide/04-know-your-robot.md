@@ -26,13 +26,13 @@ flowchart TB
 |---|---|
 | **Raspberry Pi 5** | A small computer. It runs everything: Linux and two programs. |
 | **Servo controller board** | A servo is a small motor that turns to a set angle. The Pi tells the board "move servo 3 to this angle". The board also measures battery voltage, **but see the warning below**. |
-| **Servos** | 16 bus servos in the body (they share one data wire). 2 PWM servos in the head (controlled by pulses): pitch (up and down) and yaw (left and right). By default, E2 uses only the **head** for gestures. |
+| **Servos** | 16 bus servos in the body (they share one data wire). 2 PWM servos in the head (controlled by pulses): pitch (up and down) and yaw (left and right). E2 moves the head, arms and legs a little. `TONY_ARMS=0` or `TONY_LEGS=0` turns a part off. |
 | **IMU** | A tilt sensor. It tells E2 if the robot is upright, on its front, or on its back. Then E2 can get up by itself. |
 | **Camera** | What E2 "sees". Sent to Gemini and shown in the app. |
 | **WonderEcho Pro voice module** | A small USB board. It has a microphone, a speaker output and a chip. The chip listens for the wake word "Hello Hiwonder" (the words that start a talk). When it hears them, it sends five bytes (`AA 55 03 00 FB`) down a USB serial line. It plays no sound by itself. |
 | **Other sensors** | The robot also has an ultrasonic sensor (it measures distance with sound) and other extra parts. **E2 does not use them.** Voice and vision are enough for a co-presenter (a helper in a talk). |
 
-> **Battery warning.** The controller board reports a number that does **not** follow the real pack voltage. It showed the same "12.6 V" reading when the pack was full and when it was nearly flat. So E2 does not trust this number. It uses a **run-time estimate** instead (a guess from how long it has run). See [chapter 7](07-e2-on-the-robot.md) and [chapter 10](10-troubleshooting.md).
+> **Battery warning.** The controller board reports a number that does **not** follow the real pack voltage. It showed the same "12.6 V" reading when the pack was full and when it was nearly flat. So E2 does not trust this number. It uses a **run-time estimate** instead (a guess from how long it has run since the last charge). The **motors** also report the voltage they get, and that number does follow the pack and the charger cable. E2 reads it to correct the estimate and to see the cable. See [chapter 7](07-e2-on-the-robot.md) and [chapter 10](10-troubleshooting.md).
 
 ## Find the robot on your network
 

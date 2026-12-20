@@ -29,9 +29,9 @@ flowchart LR
     A <-->|"Wi-Fi, port 9040<br/>and the factory ports"| E
 ```
 
-- The **factory software** moves the servos and opens the camera. We do not change it, and we do not copy its code into this repository.
+- The **factory software** moves the servos. We add a few commands to it ([`robot-patches/`](../robot-patches/)) and do not copy its code into this repository. E2 opens the camera himself.
 - The **E2 service** is our own Python program ([`robot/tony/`](../robot/tony/)). It starts at power-on and does everything the robot does by itself.
-- The **app** only reads from E2, and sends a few commands (stop, mute, wake, get up, shut down, type a message, Wi-Fi settings).
+- The **app** only reads from E2, and sends a few commands (stop, mute, wake, get up, dance, shut down, type a message, battery charged or voltage, delete history, character settings, Wi-Fi settings).
 
 ## What E2 does, from power-on
 
@@ -73,6 +73,8 @@ stateDiagram-v2
 - **Cutting in.** E2's microphone hears his own speaker far louder than a person, so while he talks Gemini is sent silence. Say "Hello Hiwonder" to stop him and speak.
 - **If live voice cannot connect**, or `TONY_LIVE=0`, he works turn by turn: record until a pause, send, answer. Typed messages always work this way.
 - **Memory of chats.** After a conversation, one short sentence about it is saved on the robot, and the last five go into the next one. Nobody but Iwan is named in it.
+- **Facts about the owner.** A few lines can be kept in `owner.txt` on the robot. They go to Gemini with every conversation.
+- **Longest conversation.** A live conversation ends after 10 minutes at most.
 - **Presenting mode** ("presenting mode" or "show time"; "playtime" ends it): one short sentence, no jokes unless asked, only his head moves, no fidgets, and the conversation closes after 10 quiet seconds.
 - **Settings** (`robot/tony/settings.py`): character text, voice, pitch, live voice and presenting mode can be changed with `POST /settings` without a new install. The app's **Character** screen does this, and the chat shows E2's errors as small lines.
 
@@ -81,11 +83,13 @@ stateDiagram-v2
 - He speaks at wake-up, after the wake word, and when asked. He does not interrupt.
 - His character is a three-year-old **super genius with Google as his brain**. When chatting he sounds like a child: tiny sentences, small words, simple jokes, play-acting. When asked a real question, or to explain something, he answers it correctly in simple words, always short (two or three sentences, then "Want more?"), searching Google first when that helps (`TONY_SEARCH=0` turns searching off). He never mocks people. The text is in [`robot/tony/character.txt`](../robot/tony/character.txt), so you can change it without changing code.
 - **His voice** is Gemini's youthful voice "Leda", told to speak like a three-year-old and raised a little in pitch (`TONY_TTS_VOICE`, `TONY_TTS_STYLE`, `TONY_TTS_PITCH`). Google refuses to design a child's voice from a description. He laughs in real sounds ("Hee hee!"): the live voice reads sound marks such as "giggle" out as words, so he writes none. The sound plays as it arrives, so it starts about a second after the reply is written.
-- **Translator.** He says things in other languages, tells you in English what was said, and can interpret between two people until you ask him to stop.\n- **He knows the time and place.** Gemini is told the date, the time, and where he is. He has no GPS, so the place comes from the internet address of his network (`robot/tony/where.py`): right to the city, less on a phone hotspot. `TONY_LOCATION=0` turns it off.
+- **Translator.** He says things in other languages, tells you in English what was said, and can interpret between two people until you ask him to stop.
+- **He knows the time and place.** Gemini is told the date, the time, and where he is. He has no GPS, so the place comes from the internet address of his network (`robot/tony/where.py`): right to the city, less on a phone hotspot. `TONY_LOCATION=0` turns it off.
 - **Waving** uses the robot's own wave, run once, which lifts his hand right up. Nothing else moves his body while it runs.
 - **His eyes** are always on: each spoken or typed message goes to Gemini with the current camera picture, so no special words are needed to make him look.
-- **Spoken commands** he acts on himself: stop, be quiet, you can talk, take a photo (or screenshot), look left, right, up or down, wave, remember, I am charged.
+- **Spoken commands.** Turn by turn, E2 acts on these himself: stop, be quiet, you can talk, take a photo (or screenshot), look left, right, up or down, wave, take a step, remember, I am charged, presenting mode, names and face learning. In a live conversation he acts himself on stop, be quiet, you can talk, I am charged, presenting mode, names and face learning. Photos, looks, waves, steps and notes to remember are asked for by Gemini.
 - The word "stop" ends a conversation at once. "Be quiet" mutes him. Mute silences the voice until you unmute.
+- **Daily voice limit.** Google limits how many sentences each speech model makes in a day. When the first model is full, E2 uses a second one. When both are full, he plays a saved sentence or two beeps, and the app shows a yellow line with the time his voice comes back. Live conversation still works. See [gemini.md](gemini.md).
 - There are two wake words. The voice module knows only "Hello Hiwonder" and cannot learn another. "Hey E2" is heard by a small speech model (vosk) on the Pi (`robot/tony/wakephrase.py`). It uses about 3% of one processor core. The microphone is open for it only while E2 waits, and nothing is recorded or sent. It ignores his own voice, so **to cut in while he talks, use "Hello Hiwonder"**. It can miss a quiet "Hey E2", and talk that sounds like it can wake him: the app has a switch to turn it off.
 
 ### Moving
@@ -99,15 +103,16 @@ stateDiagram-v2
 ### Battery
 
 - The factory battery number is wrong (see [issues](issues.md), B1), so E2 does not use it. It counts the minutes he has **run since the last charge** and saves that count in a file, so a restart does not reset it.
-- Only a person resets it to full. Say "I am charged", tap **Charged** in the app, or type the voltage from the robot's display (**Set voltage**).
-- The board's voltage does not change the count. The board can read much higher than the robot's display (12.6 V against 11.9 V), and a count that is too high would delay the low-battery shutdown. So after charging, tap **Charged** or **Set voltage**. A switch, `TONY_BATTERY_ANCHOR=1`, lets E2 raise the count at start-up when the board's voltage says the pack is at least 15 points fuller.
+- A person can set it to full or to the real voltage: say "I am charged", tap **Charged** in the app, or type the voltage from the robot's display (**Set voltage**).
+- **The motors' voltage corrects the count upwards.** The motors report the voltage they get (`TonyVolts`). E2 reads it while he is still: at start-up, before he moves or warns, and later at rest when he is not charging. If it says the pack is at least 15 points fuller than the count, he takes the voltage, less a 0.3 V safety margin. He never lowers the count this way. So a pack charged while he was switched off does not give a false low-battery warning. When he takes the voltage, he no longer asks if you charged him. Between readings the count is still an estimate.
+- The **board's** voltage does not change the count. The board can read much higher than the robot's display (12.6 V against 11.9 V). A switch, `TONY_BATTERY_ANCHOR=1`, lets E2 use it at start-up. It is off.
 - It is shown as a percentage, with "~" because it is an estimate. The pack runs down at different speeds, so each minute is counted by what E2 is doing: asleep 0.25, waiting 0.7, chatting and watching 1.0, moving (dancing, getting up) 1.7. One full pack is 60 minutes of chatting. The asleep weight is measured from display readings taken while E2 slept (about 20 % an hour). The other three are guesses until they are measured. They can be changed with `TONY_BATTERY_WEIGHT_*`.
-- Because no single time is right, E2 reports four "time left" figures: if he only slept, only waited, only chatted, or only moved a lot. The app shows them in the Health view and on the health panel.
+- Because no single time is right, E2 reports four "time left" figures: if he only slept, only waited, only chatted, or only moved a lot. The Health view in the app shows all four. The health panel shows three (idle, chatting, moving).
 - Giving the display voltage corrects the estimate. Read the display while he sleeps or waits. With the motors working the voltage sags and reads low, and the app's voltage curve is for a resting pack.
-- **He sees the charger cable when it moves.** The motors report the voltage they get (`TonyVolts`). It jumps up about 0.3 V when the cable goes in and down when it comes out. E2 compares steady readings taken while he is still and quiet. On the cable he says so, gives no battery warning, does not shut down, and gives run time back to the count, half a minute per minute (a guess). If the voltage falls 0.25 V below its best, he stops counting himself as charging.
+- **He sees the charger cable when it moves.** The motor voltage jumps up about 0.3 V when the cable goes in and down when it comes out. E2 compares steady readings taken while he is still and quiet. On the cable he says so (asleep too, but not while presenting), gives no battery warning, does not shut down, and gives run time back to the count, half a minute per minute (a guess). If the voltage falls 0.25 V below its best, he stops counting himself as charging. A restart of E2's program remembers the cable for 10 minutes.
 - The level alone does not show the cable. A cable that was already in at switch-on is not seen until it moves. So his warnings still begin with "I think", and at the low levels he asks you to say "I am charged".
 - At about 30 % he says so once. At 25 % he stops moving and fidgeting. At 20 % he warns, waits 3 minutes for that answer, then says goodbye and shuts down. Each shutdown step is logged: motion stopped, goodbye said, factory services stopped, files saved, power-off command sent.
-- After a flat or unclean end, he asks at the next start if you charged him.
+- If the last run ended without a clean stop while the count was under 70 %, he asks at the next wake-up if you charged him, unless the motors' voltage has already raised the count. If the count is still at 20 % or lower at start-up, he does not wake up. He warns, and shuts down after 3 minutes unless you say "I am charged".
 
 ### Power loss
 
@@ -134,7 +139,7 @@ The pack can run flat or the switch can be flipped at any time. So:
 ### History
 
 - E2 keeps its own history in one file on the robot (`history.db`), so runs without a phone are recorded too.
-- Once a minute it saves the battery, CPU use and heat, memory, free disk, Wi-Fi signal and the Gemini counts. It also saves every line it hears and says, and the start and end of each run with how it ended.
+- Once a minute it saves the battery, CPU use and heat, memory, free disk, Wi-Fi signal and the Gemini counts. The Gemini counts do not include live conversation. It also saves every line it hears and says, and the start and end of each run with how it ended.
 - Samples are kept 30 days, then become one summary per day. Chat and events are kept 90 days.
 - The file holds conversations. It stays on the robot and is never put in the repository. **Delete the history** in the app, or `POST /history/clear`, removes it.
 - A clock jump moves the current run's rows instead of breaking the charts.
@@ -152,7 +157,8 @@ The pack can run flat or the switch can be flipped at any time. So:
 | Screen | What it shows |
 |---|---|
 | **Connect** | A full-screen photo of the robot with panels on top. It scans for E2 every 12 seconds and says when it was detected. It also shows how the last session ended. |
-| **Dashboard** | Three parts: the live camera (small, 4:3), a health panel (battery in % and minutes, state, Wi-Fi, CPU heat, Gemini calls, camera), and the Gemini chat with what E2 heard and said. A box lets you type to E2. |
+| **Dashboard** | Three parts: the live camera (small, 4:3), a health panel (battery in % and minutes, state, Wi-Fi, CPU heat, Gemini calls, camera, **Charged** and **Set voltage**), and the Gemini chat with what E2 heard and said. The chat has a line that says real time or turn by turn, **Mute** and **Wake**, a **Dance** button and a box to type to E2. A yellow line at the top shows while his voice is used up. |
+| **Character** | Presenting mode, little steps, "Hey E2", live voice, voice, pitch and the text that describes who he is. |
 | **Wi-Fi** | The five steps with a tick, cross or dot. The network in use. Saved networks with a kind (home, phone hotspot, other). Nearby networks, and a form to add one. |
 | **Health** | Opens when you tap the health panel. Six sections: Battery, CPU and memory, Wi-Fi, Services, Gemini and Runs. Charts for this run, 24 hours, 7 days or 30 days, with touch to read a value. The Battery section shows the drain per hour and the time left for four kinds of use (asleep, idle, chatting, moving a lot). The Services section lists the factory software, E2, the network and clock services and the sound server, and names the other services that run. Runs is a table of earlier runs, newest first, with a heading for each day: start time, how long, battery, chat lines, Gemini, highest CPU temperature and how it ended. Tap a run to read its chat. The app keeps a saved copy, so you can read it when E2 is off ("Saved health and history" on the Connect screen). |
 | **Power** | Shutdown and restart, each behind a confirm screen. The app shows E2's real shutdown steps one by one. |

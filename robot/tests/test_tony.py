@@ -345,6 +345,37 @@ class VoiceUsedUpTests(unittest.TestCase):
             self.assertIsNone(gemini.voice_back_at())
 
 
+class MotorVoltageBatteryTests(unittest.TestCase):
+    def tony(self, volts, run_share):
+        t = tmain.Tony(); t.event = mock.Mock(); t.motion = mock.Mock(last_move=-1e9); t.motion.volts.return_value = volts
+        t.ledger.run_seconds = t.ledger.budget_s * run_share
+        return t
+
+    def test_a_full_pack_charged_while_off_gives_no_low_battery_warning(self):
+        t = self.tony(12.33, 0.9)
+        self.assertEqual(t.level(), "low")
+        t.measure_battery_at_start()
+        self.assertEqual(t.level(), "ok"); self.assertGreater(t.ledger.percent(), 70); self.assertTrue(t.ledger.confirmed)
+
+    def test_a_nearly_flat_pack_keeps_its_low_count(self):
+        t = self.tony(11.2, 0.9)
+        before = t.ledger.percent(); t.measure_battery_at_start()
+        self.assertEqual(t.ledger.percent(), before)
+
+    def test_the_voltage_never_lowers_the_count_and_is_not_used_on_the_cable(self):
+        t = self.tony(11.5, 0.0)
+        t.measure_battery_at_start(); self.assertEqual(t.ledger.percent(), 100)
+        t = self.tony(12.6, 0.9); t.charger.charging = True; t.charger.volts = 12.6
+        self.assertIsNone(t.use_motor_volts())
+
+    def test_without_the_reading_nothing_changes(self):
+        t = self.tony(None, 0.9)
+        before = t.ledger.percent()
+        with mock.patch.object(tmain.time, "sleep"):
+            t.measure_battery_at_start()
+        self.assertEqual(t.ledger.percent(), before)
+
+
 class TalkModeTests(unittest.TestCase):
     def test_the_status_says_how_he_is_talking(self):
         t = tmain.Tony(); t.motion = mock.Mock(disabled_until=0, last_gesture="", last_error="", last_cue="")

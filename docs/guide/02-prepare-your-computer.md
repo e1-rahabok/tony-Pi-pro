@@ -34,7 +34,7 @@ Git is a tool that downloads code and keeps track of changes.
 1. Install Python 3.12 or newer from <https://www.python.org/downloads/>.
 2. On the first screen, tick **Add Python to PATH**. PATH is the list of folders where the computer looks for commands.
 3. Check it in a terminal: `python --version`.
-4. The scripts in `tools/` use only Python's standard library (the code that comes with Python). The robot tests also need `flask`. Install it once: `python -m pip install flask`.
+4. The scripts in `tools/` use only Python's standard library (the code that comes with Python). The robot tests and the pretend E2 also need a few packages. Install them once: `python -m pip install flask requests numpy pillow`.
 
 ## 3. Android Studio: the Android toolbox
 

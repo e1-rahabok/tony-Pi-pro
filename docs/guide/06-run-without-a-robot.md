@@ -88,7 +88,7 @@ When you finish, stop what you started:
 E2's own program has tests. They need no robot and no internet.
 
 ```bash
-python -m pip install flask
+python -m pip install flask requests numpy pillow
 python robot/tests/test_tony.py
 ```
 

@@ -24,7 +24,7 @@ flowchart LR
         A[Clean shutdown<br/>at 20 percent]
         B[Get-up limited to<br/>3 tries per 10 minutes]
         C[Only gets up when<br/>lying still]
-        D[Head-only moves<br/>by default]
+        D[Small moves only,<br/>limited on the robot]
         E[Safe updates:<br/>old or new, never half]
     end
     subgraph App["In the app"]
@@ -47,7 +47,7 @@ The robot's camera and microphone are also in the room. Tell people nearby. Do n
 
 ## Privacy
 
-- Audio and camera pictures are sent to Google (Gemini, Google's AI) to be understood. Read Google's terms for the API you use. (An API is a way for one program to use a service.)
+- Audio and camera pictures are sent to Google (Gemini, Google's AI) to be understood. Read Google's terms for the API you use. (An API is a way for one program to use a service.) [security.md](../security.md) lists everything that leaves the robot.
 - Faces are matched **on the robot**. E2 only learns a face for names on the `TONY_MAY_REMEMBER` list, and only when the person agrees.
 - The photo permission is "add only". The robot cannot read your library.
 
@@ -63,6 +63,12 @@ We tested things in three ways:
 |---|---|---|---|
 | Find the robot, connect, video | yes | yes | yes |
 | Chat by voice with Gemini | n/a | n/a | yes |
+| Live conversation | yes | n/a | yes |
+| "Hey E2" | yes | n/a | yes |
+| Charger cable seen | yes | n/a | yes |
+| Correcting the battery count from the motor voltage | yes | n/a | **not yet recorded** |
+| Weak access point | yes | n/a | **not yet recorded** |
+| Saved sentence or beeps with no network | yes | n/a | **not yet recorded** |
 | Typed message to E2 | yes | yes | yes |
 | Get up from lying (power-on) | yes | n/a | yes (face down, and on back) |
 | Head gestures | yes | n/a | yes |
@@ -87,11 +93,11 @@ If a row says "not yet", treat the feature as untested. Test it yourself, with t
 
 ## Known limits
 
-- **Replies take 5 to 7 seconds.** You and the robot take turns to speak. It is not a live call.
-- **The battery estimate is a guess.** We have not measured the 60 minutes from full to the 20 % line. A person says when the pack (battery) is charged, or gives the display voltage.
+- **You take turns.** He does not hear you while he talks. Say "Hello Hiwonder" to stop him. Typed messages, and speech when live voice cannot connect, are slower.
+- **The battery estimate is a guess.** We have not measured the 60 minutes from full to the 20 % line. The motors' voltage can only correct it upwards. You can say the pack is charged, or give the display voltage.
 - **Charging has no indicator and no limit.** Nothing tells you when the pack is full. Nothing stops the charge at about 90 %. Use the display voltage and your own timing ([issues](../issues.md), M17).
 - **He sees the charger cable only when it moves.** He notices the voltage jump as the cable goes in or out, while he is standing still and quiet. A cable that was already in at switch-on is not seen, and a jump while he is moving or talking can be missed. Then say "I am charged" or tap **Charged** in the app. He still does not know when the pack is full.
-- **His voice has a daily limit.** Google allows each speech model only so many sentences a day. When both are used up, he cannot say new sentences until the next day in Google's time (about 4 pm in Singapore). He says so from a saved sentence, or beeps. Live conversation still works.
+- **His voice has a daily limit.** Google allows each speech model only so many sentences a day. When both are used up, he cannot say new sentences until the next day in Google's time (about 3 or 4 pm in Singapore). He says so from a saved sentence, or beeps. Live conversation still works.
   The app shows a yellow line at the top while this lasts, with the time his voice comes back.
 - **He needs the internet.** With no network, or a weak Wi-Fi signal, he cannot hear, think or talk. He says so from a sentence saved on the robot, when you say his wake word and again every 3 minutes (only once while presenting). Before he has saved that sentence, on a new robot, he gives two sad beeps instead. He has no light or screen that shows the problem.
 - **His Wi-Fi is outdated and weak.** The Raspberry Pi 5 has Wi-Fi 5 (from 2013) with one small antenna, on 2.4 and 5 GHz. It cannot use 6 GHz, Wi-Fi 6, 6E or 7. The router can hear him faintly even when he hears it well, so keep him near the router or an access point. In a home with several access points he can end up on a far one. He moves to a much stronger one by himself when he is idle; if not, move him nearer to one, or switch him off and on ([issues](../issues.md), M22).
@@ -99,7 +105,7 @@ If a row says "not yet", treat the feature as untested. Test it yourself, with t
 - **The power switch is hidden.** The sensor cables lie over it. Find it before you need it. Move the cables gently, so that you do not pull a connector ([issues](../issues.md), M20).
 - **Noisy rooms** make it harder for him to understand speech. A closer microphone is the real fix.
 - **The robot has no clock chip** (a part that keeps the time when power is off). Its time is wrong until it joins a network.
-- **The factory software owns the camera mode.** E2 reads pictures from it. If the factory software stops, E2's camera stops too.
+- **Only one program can use the camera.** While E2 runs, he owns it, so the factory camera modes cannot use it at the same time.
 - **One robot.** The app has no list of robots and no accounts.
 
 ## You are done when

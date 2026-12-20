@@ -44,8 +44,8 @@ flowchart LR
 | Camera | The picture is sharp (a warning if soft) |
 | Listening | A made-up grown-up voice says three commands, and E2 understands them. This one does not use the microphone. |
 | Voice | Gemini, listening to E2's voice, judges it a small child's and clear |
-| Conversation | E2 answers six typed messages quickly, in short child's words. Gemini marks how childlike, sensible and safe the answers are. |
-| Movement | He moves while talking, looks left and up, and waves when asked |
+| Conversation | E2 answers ten typed messages quickly, in short child's words. Gemini marks how childlike, sensible and safe the answers are. |
+| Movement | He moves while talking, looks left and up, waves when asked, and takes a little step when little steps are on |
 | Head directions | The camera picture slides the right way when he looks up and left |
 | Live conversation | His own speaker plays a grown-up asking him to wave, turned down to a person's loudness. His real microphone hears it, he answers out loud within 3 seconds and waves. |
 | "Hey E2" | His own speaker says it, turned down to a person's loudness, and he wakes. A warning if he does not: speech through a speaker is not a person. |
@@ -55,7 +55,7 @@ Each run uses about a dozen of the day's speech requests. The test's own questio
 
 E2 moves a little during these checks. Put him where he has space. The checks never send a dance, a get-up, a shutdown or a restart of the robot. The typed messages appear in the app's chat history.
 
-**Not covered:** a person speaking in a real room, "Hello Hiwonder" (also to cut in), what the app's screens look like, getting up, and shutting down. Those are in part 3.
+**Not covered:** a person speaking in a real room, "Hello Hiwonder" (also to cut in), what the app's screens look like, getting up, shutting down, the charger cable, a weak access point, having no network, and a used-up voice. Those are in part 3.
 
 **First time on a computer.** The robot's address changes, so SSH knows its identity key under the fixed name `e2-robot`. Connect once and accept the key:
 
@@ -67,17 +67,19 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 240 tests
+### E2's program (Python): 244 tests
 
 ```
 python robot/tests/test_tony.py
 ```
 
-Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of the robot, the voice, the camera, Gemini and `nmcli`, so nothing moves and nothing goes on the network.
+Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versions of the robot, the voice, the camera, Gemini and `nmcli`, so nothing moves and nothing goes on the network.
 
 | Group | Tests | What it protects |
 |---|---|---|
-| Battery, Ledger, Battery wiring | 22 | The run-time count is saved, a restart does not reset it, a time jump is not counted, only a person resets it, a flat end makes E2 ask if you charged, the display voltage sets the estimate, a damaged file never crashes |
+| Battery, Ledger, Battery wiring | 22 | The run-time count is saved, a restart does not reset it, a time jump is not counted, a flat end makes E2 ask if you charged, the display voltage sets the estimate, a damaged file never crashes |
+| Charger | 10 | A jump of the motor voltage is the cable, motion and noise are not, charging gives run time back and blocks the low-battery shutdown |
+| Motor voltage | 4 | A full pack charged while off gives no false warning, a flat pack keeps its low count, the voltage never lowers the count and is not used on the cable |
 | Start-up battery | 4 | The start-up voltage changes nothing unless switched on. When on: a stale low count is raised, no reading changes nothing, a count that is about right is left alone |
 | Battery weights | 5 | A minute asleep counts less than a minute of chatting and a minute of dancing counts more, each state picks its weight, and the status carries the four "time left" figures |
 | Shutdown | 5 | Steps are logged in order, the factory service is stopped first, power-off comes last, "goodbye" is only logged if it was spoken, a second request does nothing |
@@ -88,15 +90,16 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Break dance | 8 | The routine is cut from the right pieces, each part runs once and never loops, a fall stops it before the floor part, stop ends it, it refuses on a low battery |
 | Dance requests | 8 | A dance from the app runs once, is refused when busy, low or not standing, and Stop or a fall ends the dance and the music |
 | Sleep | 3 | The camera turns off and on, and a wake word, a typed message or the app wakes it |
-| Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 39 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone never re-joins the same network, a network without internet is left for one that has it and returned to if neither does, a join in progress is not cut off |
-| History, History wiring | 21 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
+| Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 40 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone never re-joins the same network, a network without internet is left for one that has it and returned to if neither does, a join in progress is not cut off |
+| History, History wiring | 22 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
 | Live conversation | 10 | His voice and character are sent, a turn is played and written down, asked movements are done, stop ends at once, the wake word cuts him off, and with no connection the turn-by-turn way is used, the words heard are written as he starts to answer, a stock refusal starts a fresh conversation |
 | Settings and memory | 4 | Bad settings are refused, presenting mode goes on and off, one sentence is kept from a chat |
 | Conversation signs | 6 | The nod ends on the person, a sign never fights another movement, the head turns towards a face within its limits, the thinking tilt only when slow, a wave goodbye |
 | Owner file | 1 | The facts about the owner reach his mind, and a missing file changes nothing |
-| Speech used up | 2 | Both speech models full is noticed and cleared, and he still makes a sound |
+| Speech used up, Speech limit | 3 | The second speech model takes over, both used up is noticed and cleared, the time the voice returns is reported (midnight in California), and he still makes a sound |
+| Talk mode | 2 | The status says whether he is talking in real time or turn by turn |
 | Weak access point | 5 | Joins the stronger one, only when much stronger, at most once in 5 minutes, never during a talk, reads the signal from iw |
-| No network | 4 | He says he cannot reach it, from a saved sentence or two beeps, and not over and over |
+| No network | 6 | He says he cannot reach it, from a saved sentence or two beeps, and not over and over |
 | Battery words | 1 | Nearly empty is said as a guess, with the wait and what to say if he was charged |
 | Wave | 2 | The robot's own wave runs once, only with arms allowed, and ends standing |
 | Knowing | 4 | He is told the time and place, a failed place lookup says nothing, both chat ways may search Google |
@@ -107,7 +110,7 @@ Needs Python 3 and `pip install flask pillow requests`. It uses fake versions of
 | Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |
 | Flow | 15 | A whole conversation, muting, "stop", battery warnings, the 20 % shutdown, no shutdown while charging, typed text, the status feed |
 
-### The app's logic (Kotlin): 66 tests
+### The app's logic (Kotlin): 73 tests
 
 ```
 ./gradlew :core:test
@@ -120,9 +123,10 @@ These test the `core` module, which has no Android code.
 | `JsonRpcClientTest` | 7 | Requests to the robot and its three reply shapes |
 | `ModeControllerTest` | 7 | The heartbeat, Stop, and unloading a mode when the link is lost |
 | `BatteryTest`, `TonyBatteryApiTest` | 13 | The voltage-to-percent curve, smoothing, and the battery buttons' requests |
-| `TonyStatusTest`, `TonyWifiTest` | 16 | Reading the status feed and the Wi-Fi report, including robots that send fewer fields |
+| `TonyStatusTest`, `TonyWifiTest` | 19 | Reading the status feed and the Wi-Fi report, including robots that send fewer fields |
 | `TonyHistoryTest` | 12 | Reading charts, runs, chat and services (also with broken points), exact lowest and highest value, the drain slope (only after the last typed voltage), the time to 20 %, gaps in a line, axis limits, and the request paths |
-| `DiscoveryTest`, `MjpegTest`, `FriendlyTimeTest` | 10 | Finding the robot, cutting the video into frames, and words like "today 8:12 am" |
+| `TonySettingsTest` | 4 | Reading and sending the character, voice and switches |
+| `DiscoveryTest`, `MjpegTest`, `FriendlyTimeTest` | 11 | Finding the robot, cutting the video into frames, and words like "today 8:12 am" |
 
 ### Not tested automatically
 
@@ -169,7 +173,7 @@ Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows wha
 | B8 | Let E2 run for 30 minutes, then open **Runs**. | The run is listed with its battery at the start and the end. Tapping it shows the chat. |
 | B9 | Switch E2 off. On the Connect screen tap **Saved health and history**. | The charts and runs show, with "E2 is not answering. This is a saved copy". |
 | B10 | Restart E2 (`sudo systemctl restart tony.service`). | The history is still there, and the new run starts a new line in Runs. |
-| B7 | Lock the phone. | The app stops any factory mode. |
+| B11 | Lock the phone. | The app stops any factory mode. |
 
 ### C. Safety
 
@@ -184,8 +188,9 @@ Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows wha
 | # | Do this | Pass if |
 |---|---|---|
 | D1 | Read the voltage on the robot's display. In the app tap **Set voltage** and type it. | The percentage changes to match. |
-| D2 | Restart E2 (`sudo systemctl restart tony.service`). | The percentage does not jump back to 100 %. |
+| D2 | Restart E2 (`sudo systemctl restart tony.service`). | The percentage does not jump back to 100 %. It may go up if the motors' voltage shows a much fuller pack. |
 | D3 | Say "I am charged". | The estimate goes to 100 % and E2 says thanks. |
+| D4 | Run E2 until the percentage is low. Switch off, charge the pack fully, then switch on. | He gives no low-battery warning, the percentage is higher, and the log says "using the voltage". |
 
 ### E. Shutdown (be present)
 
@@ -201,8 +206,22 @@ Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows wha
 | F1 | Open the app's Wi-Fi screen. | All five steps show a tick. |
 | F2 | Unplug the network cable, reboot, and wait 2 minutes. | The robot joined the home network by itself. Gemini still answers. |
 | F3 | Save the phone hotspot as Phone hotspot. Switch the robot on with the hotspot off and no cable. Switch the hotspot on after a minute. | The robot joins the hotspot within about 10 seconds. |
-| F4 | With no known network and no cable, wait about 3 minutes. | The robot says once: please switch on your phone hotspot. |
+| F4 | With no known network and no cable, wait 5 minutes. | After about 1 minute he asks you to switch on your phone hotspot. He asks again every 3 minutes. |
 | F5 | With the cable out and the robot on the home Wi-Fi, run `sudo nmcli con down <home network>` on the robot. Start `sudo sh -c 'sleep 100; nmcli con up <home network>' &` first as a way back. | The robot answers again in about 15 seconds, and the log says "I can see <network>. Joining it." |
+
+### G. Talking and power
+
+| # | Do this | Pass if |
+|---|---|---|
+| G1 | Say "Hey E2", then ask a question. | The app says he is talking in real time. |
+| G2 | While he talks, say "Hello Hiwonder". | He stops and listens. |
+| G3 | Type a message in the app. | The app says turn by turn. |
+| G4 | Put the charger cable in, then pull it out. Do it again while he sleeps. | Each time he says so within a few seconds. |
+| G5 | Talk with him, then say goodbye. | He nods or looks at you, and waves at the goodbye. |
+| G6 | Switch the router's internet off, then say a wake word. | He says he cannot reach the internet, or gives two sad beeps. |
+| G7 | On a day when the speech limit is used up, type a message. | The app shows a yellow line with the time the voice returns, and he still makes a sound. |
+| G8 | Take him far from one access point and near another of the same network. | Within a few minutes he joins the stronger one. |
+| G9 | Switch presenting mode on, then plug in the cable. | He says nothing. |
 
 ## Known gaps
 

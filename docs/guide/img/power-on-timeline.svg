@@ -32,11 +32,11 @@
 
     <circle cx="660" cy="200" r="13" fill="#8b5cf6"/><text x="660" y="205" fill="#fff" font-weight="700">5</text>
     <text x="660" y="150" font-weight="700" fill="#b79cff" font-size="14">+10 s</text>
-    <text x="660" y="236">Looks, then dances</text><text x="660" y="252" fill="#a9b4d6">left, right, dance + hello</text>
+    <text x="660" y="236">Looks, then waves</text><text x="660" y="252" fill="#a9b4d6">left, right, up, wave, hello</text>
 
     <circle cx="805" cy="200" r="13" fill="#f0a35e"/><text x="805" y="205" fill="#0b1426" font-weight="700">6</text>
     <text x="805" y="150" font-weight="700" fill="#f0a35e" font-size="14">ready</text>
-    <text x="805" y="236">Listening</text><text x="805" y="252" fill="#a9b4d6">say "Hello Hiwonder"</text>
+    <text x="805" y="236">Listening</text><text x="805" y="252" fill="#a9b4d6">say "Hello Hiwonder"</text><text x="805" y="268" fill="#a9b4d6">or "Hey E2"</text>
   </g>
 
   <rect x="60" y="290" width="840" height="84" rx="12" fill="#141b36" stroke="#31407a"/>
