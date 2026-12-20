@@ -187,8 +187,10 @@ class Tony:
         lvl = self.level()
         if lvl != self.battery_notice and lvl in ("low", "critical", "stop"):
             self.battery_notice = lvl
-            msg = {"low": "My battery is getting low.", "critical": "My battery is very low, so I will stay still now.",
-                   "stop": "My battery is nearly empty."}[lvl]
+            # the number is a count of running time, not a measurement: he cannot tell that he was charged, so he says so
+            told = "If you charged me, say Hey E two, and then: I am charged."
+            msg = {"low": "I think my battery is getting low.", "critical": "I think my battery is very low, so I will stay still now. " + told,
+                   "stop": "I think my battery is nearly empty. I will shut down in %d minutes. %s" % (config.SHUTDOWN_HOLD_SECONDS // 60, told)}[lvl]
             self.event("battery", "%s (%s%%)" % (lvl, self.pct_text()))
             self.say(msg, quiet_ok=True)
         elif lvl == "ok":
@@ -209,7 +211,7 @@ class Tony:
         if now - self.started < config.SHUTDOWN_MIN_UPTIME_SECONDS:
             return False
         self.event("battery", "at %s%%, shutting down cleanly" % self.pct_text())
-        self.run_shutdown("battery at %s%%" % self.pct_text(), goodbye="My battery is at %s percent. I am going to sleep now. Please charge me." % self.pct_text())
+        self.run_shutdown("battery at %s%%" % self.pct_text(), goodbye="By my count, my battery is at %s percent. I am going to sleep now. Please charge me." % self.pct_text())
         return True
 
     def shutdown_step(self, text):

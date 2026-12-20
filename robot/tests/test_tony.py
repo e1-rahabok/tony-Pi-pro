@@ -215,6 +215,17 @@ class NoNetworkTests(unittest.TestCase):
         self.assertEqual(played[0], voice_mod.sad_beeps()); self.assertEqual(played[1], b"abcd")
 
 
+class BatteryWordsTests(unittest.TestCase):
+    """His battery number is a count, not a measurement, so he says what to do if it is wrong."""
+    def test_nearly_empty_says_it_is_a_guess_how_long_he_waits_and_what_to_say(self):
+        t = tmain.Tony(); t.say = mock.Mock(); t.event = mock.Mock(); t.level = lambda: "stop"
+        t.battery_gate()
+        said = t.say.call_args[0][0]
+        for part in ("I think", "3 minutes", "I am charged"):
+            self.assertIn(part, said)
+        self.assertEqual(brain.Brain(None, "x").classify("I am charged")[0], "charged")
+
+
 class FakeSocket:
     """Gemini Live, pretending: hands out the given messages, then says nothing."""
     def __init__(self, messages): self.messages = list(messages); self.sent = []; self.closed = False
@@ -1449,14 +1460,14 @@ class TonyFlowTests(unittest.TestCase):
     def test_battery_warnings_once(self):
         self.t.volts = 11.05; self.assertEqual(self.t.battery_gate(), "critical"); n = len(self.t.voice.said)
         self.assertEqual(self.t.battery_gate(), "critical"); self.assertEqual(len(self.t.voice.said), n)
-    def test_clean_shutdown_at_20_percent_only_when_held_for_a_minute(self):
+    def test_clean_shutdown_at_20_percent_only_when_held_for_the_wait(self):
         self.t.volts = 10.9; self.t.started = time.monotonic() - 600           # about 16 %
         self.assertEqual(battery.level(self.t.volts), "stop")
         with mock.patch.object(self.t, "run_shutdown") as sd:
             self.assertFalse(self.t.maybe_shutdown_empty("stop")); sd.assert_not_called()    # just started to count
             self.assertFalse(self.t.maybe_shutdown_empty("ok")); self.assertIsNone(self.t.stop_since)  # a good reading resets
             self.assertFalse(self.t.maybe_shutdown_empty("stop"))
-            self.t.stop_since = time.monotonic() - 61                               # held for over a minute
+            self.t.stop_since = time.monotonic() - config.SHUTDOWN_HOLD_SECONDS - 1                               # held for over the wait
             self.assertTrue(self.t.maybe_shutdown_empty("stop")); sd.assert_called_once()
             self.assertIn("percent", sd.call_args.kwargs["goodbye"])
         self.t.stop_since = None; self.t.started = time.monotonic()                 # just booted: never in the first minute
@@ -1498,7 +1509,7 @@ class TonyFlowTests(unittest.TestCase):
         used(0.96); self.assertEqual(self.t.level(), "critical")   # 23 %
         used(1.02); self.assertEqual(self.t.level(), "stop")       # 18 %
         with mock.patch.object(self.t, "run_shutdown") as sd:
-            self.t.stop_since = time.monotonic() - 61
+            self.t.stop_since = time.monotonic() - config.SHUTDOWN_HOLD_SECONDS - 1
             self.assertFalse(self.t.maybe_shutdown_empty("stop")); sd.assert_not_called()        # a service that has just started waits: time to say "I am charged"
             self.t.started = time.monotonic() - 120
             self.assertTrue(self.t.maybe_shutdown_empty("stop")); sd.assert_called_once()        # clean shutdown on run time alone

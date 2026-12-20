@@ -123,7 +123,7 @@ GETUP_SETTLE_SECONDS = 25        # how long to wait for the routine to finish an
 # A shutdown needs the level to stay at or under the shutdown percent for this long, so a servo's brief voltage sag
 # cannot trigger it, and never in the first minute after boot. Turn it off with TONY_SHUTDOWN_ON_EMPTY=0.
 SHUTDOWN_ON_EMPTY = os.environ.get("TONY_SHUTDOWN_ON_EMPTY", "1") != "0"
-SHUTDOWN_HOLD_SECONDS = 60
+SHUTDOWN_HOLD_SECONDS = 180          # time to hear the warning, wake him and say "I am charged": his number is only a count
 SHUTDOWN_MIN_UPTIME_SECONDS = 60
 
 # Time left is measured from the real drop over the last minutes. Until there is enough data it falls back to this
