@@ -366,22 +366,28 @@ class Tony:
             spoken = self.voice.speak(text)
         finally:
             self.state = prev
-        if spoken is False and not self.voice.muted and not wifi.reachable():
-            self.tell_no_network()
+        if spoken is False and not self.voice.muted:
+            if not wifi.reachable():
+                self.tell_no_network()
+            elif gemini.voice_used_up:
+                self.tell_offline(wifi.SAY_NO_VOICE)
         return spoken
 
     def tell_no_network(self):
         """He cannot think or talk without the network. He says that much from a saved sound, so people know he is working."""
+        failed = (self.wifi.last_steps or {}).get("failed")
+        self.tell_offline(wifi.SAY_NO_WIFI if failed in wifi.Watch.LINK_FAILS else wifi.SAY_NO_INTERNET)
+
+    def tell_offline(self, text):
+        """A sentence that needs no new speech: saved on the robot, else two beeps. Not over and over."""
         if time.monotonic() - self.told_no_network_at < 15:
             return
         self.told_no_network_at = time.monotonic()
-        failed = (self.wifi.last_steps or {}).get("failed")
-        text = wifi.SAY_NO_WIFI if failed in wifi.Watch.LINK_FAILS else wifi.SAY_NO_INTERNET
         self.event("said", text)
         try:
             self.voice.speak_offline(text)
         except Exception as e:
-            self.event("error", "could not say that the network is gone: %s" % e)
+            self.event("error", "could not play a saved sentence: %s" % e)
 
     def move_with_speech(self, playing):
         """Called by the voice as a sentence starts and ends: hands, head and a sway while he talks."""

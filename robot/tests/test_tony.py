@@ -203,6 +203,20 @@ class NoNetworkTests(unittest.TestCase):
         self.t.voice.muted = True
         with mock.patch.object(wifi, "reachable", return_value=False): self.t.say("Hello!")
         self.t.voice.speak_offline.assert_not_called()
+    def test_with_the_days_speech_used_up_he_still_makes_a_sound(self):
+        with mock.patch.object(tmain.gemini, "voice_used_up", True, create=True):
+            self.t.say("Hello!")
+        self.assertEqual(self.t.voice.speak_offline.call_args[0][0], wifi.SAY_NO_VOICE)
+    def test_both_speech_models_full_is_noticed_and_cleared_again(self):
+        def full(model, part, voice):
+            raise gemini.SpeechLimit("HTTP 429"); yield b""
+        with mock.patch.object(gemini, "_speech", full), mock.patch.object(gemini, "_full_until", 0.0), mock.patch.object(gemini, "voice_used_up", False):
+            with self.assertRaises(gemini.SpeechLimit):
+                list(gemini.synthesize("hi"))
+            self.assertTrue(gemini.voice_used_up)
+            with mock.patch.object(gemini, "_speech", lambda *a: iter([b"ab"])):
+                list(gemini.synthesize("hi"))
+            self.assertFalse(gemini.voice_used_up)
     def test_a_saved_sentence_survives_a_voice_change_and_without_one_he_beeps(self):
         v = voice_mod.Voice.__new__(voice_mod.Voice); v.muted = False; played = []
         v._play_pcm = lambda pcm, rate: played.append(pcm)

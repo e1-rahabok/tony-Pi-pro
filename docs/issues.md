@@ -107,6 +107,7 @@ Written so that others who build on this robot do not repeat them.
 | E4 | **The wave did not lift his arm.** Our own small arm movement was too little to see. | Look at a new movement on the real robot before you call it done. The factory's `wave` action works. | **Fixed here.** |
 | E5 | **He said the word "giggle".** Sound marks in the text are read out by some speech models. | Write the sound as words ("Hee hee!") and remove marks before speaking. | **Fixed here.** |
 | E6 | **One refusal kept repeating.** After "I am just a language model", each next answer copied it from the conversation. | Spot the stock sentence and start the conversation again without it. | **Fixed here.** |
+| E7 | **Silent when the day's speech was used up.** Each Google speech model makes only so many sentences a day. With both full, he said nothing at all: no greeting, no warning. Testing and restarts used them up. | Treat "no more today" like "no network": a saved sentence or beeps. Cache test audio. | **Fixed here.** Live conversation has its own limit and still works. |
 
 ---
 

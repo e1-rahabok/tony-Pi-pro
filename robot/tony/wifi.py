@@ -354,6 +354,8 @@ def _tidy(text, secret):
 SAY_NO_WIFI = "I am awake, but I cannot reach the network. Please switch on your phone hotspot."
 SAY_NO_INTERNET = "I am awake, but I cannot reach the internet. Please bring me closer to the Wi-Fi, or switch on your phone hotspot."
 
+SAY_NO_VOICE = "I am awake, but I have used up my talking for today. Say Hey E two, and we can still chat."
+
 def reachable(timeout=4.0):
     """Can Google be reached right now? Everything he thinks and says comes from there."""
     try:
@@ -453,7 +455,7 @@ class Watch(threading.Thread):
         self.next_keep = now + 600
         def job():
             try:
-                for text in (SAY_NO_WIFI, SAY_NO_INTERNET):
+                for text in (SAY_NO_WIFI, SAY_NO_INTERNET, SAY_NO_VOICE):
                     self.tony.voice.keep(text)
             except Exception as e:
                 print("[wifi] could not save a sentence: %s" % e, flush=True)

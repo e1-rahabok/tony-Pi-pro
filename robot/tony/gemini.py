@@ -92,22 +92,29 @@ def _shape(pcm):
     return np.clip(a * config.TTS_GAIN, -32768, 32767).astype("int16").tobytes()
 
 _full_until = 0.0        # the speech model said "no more today": use the other one until then, then ask again
+voice_used_up = False    # the other one said the same: he cannot make any new sentence for now
 
 
 def synthesize(text):
     """Yields 16-bit mono PCM at 24 kHz, piece by piece as Gemini makes it, so E2 can start talking before the end.
     Google allows each speech model only so many sentences a day; when the first one is full, the second one speaks."""
-    global _full_until
+    global _full_until, voice_used_up
     if time.monotonic() >= _full_until:
         try:
             yield from _speech(config.TTS_MODEL, {"text": text, "speech_metadata": {"style": config.TTS_STYLE}}, {"voice": config.TTS_VOICE})
+            voice_used_up = False
             return
         except SpeechLimit:
             _full_until = time.monotonic() + config.TTS_RETRY_SECONDS
             print("[TTS] the daily limit of %s is used up: using %s" % (config.TTS_MODEL, config.TTS_FALLBACK_MODEL), flush=True)
     # The older model takes the style as part of the words, not as a setting of its own.
-    yield from _speech(config.TTS_FALLBACK_MODEL, {"text": "Say this as %s: %s" % (config.TTS_STYLE, text)},
-                       {"prebuiltVoiceConfig": {"voiceName": config.TTS_VOICE}})
+    try:
+        yield from _speech(config.TTS_FALLBACK_MODEL, {"text": "Say this as %s: %s" % (config.TTS_STYLE, text)},
+                           {"prebuiltVoiceConfig": {"voiceName": config.TTS_VOICE}})
+    except SpeechLimit:
+        voice_used_up = True
+        raise
+    voice_used_up = False
 
 
 def _speech(model, part, voice):
