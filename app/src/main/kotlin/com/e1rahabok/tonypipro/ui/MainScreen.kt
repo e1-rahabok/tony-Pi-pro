@@ -333,7 +333,7 @@ private fun BoxScope.FocusHelper(session: RobotSession) {
     Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (open) {
             val s = score
-            Pill(if (s == null) "…" else "${"%.0f".format(s)} · best ${"%.0f".format(best)}", Brand.Cyan, dot = false,
+            Pill(if (s == null) "…" else "${if (best > 0.0) (100 * s / best).toInt().coerceAtMost(100) else 0}% · best ${"%.0f".format(best)}", Brand.Cyan, dot = false,
                 modifier = Modifier.clickable { best = 0.0 })              // a tap starts the best again
         }
         Pill(if (open) "✕" else "Focus", Brand.Cyan, dot = false, modifier = Modifier.clickable { open = !open })
