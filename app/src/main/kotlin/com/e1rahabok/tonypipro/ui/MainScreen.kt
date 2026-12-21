@@ -288,6 +288,7 @@ private fun CameraPane(session: RobotSession, asleep: Boolean, modifier: Modifie
         val f = frame
         if (asleep) {
             Text("E2 is asleep and his camera is off.\nSay \"Hey E2\" or \"Hello Hiwonder\" to wake him.", color = Brand.Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
+            FocusHelper(session)      // opening it wakes him
             return@Box
         }
         if (f != null && status != VideoStatus.IDLE) {
@@ -303,39 +304,44 @@ private fun CameraPane(session: RobotSession, asleep: Boolean, modifier: Modifie
         if (status == VideoStatus.LIVE) {
             Pill("LIVE", Brand.Coral, pulse = true, modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
         }
-        FocusHelper(session, Modifier.align(Alignment.BottomCenter))
+        FocusHelper(session)
     }
 }
 
-/** A button on the camera picture. Open, it shows how sharp the picture is, four times a second, so the lens can be turned by hand. */
+/** A button on the camera picture. Open, it shows how sharp the picture is, four times a second, so the lens can be turned by hand.
+ *  The numbers sit in a small pill and the bar is a thin line along the bottom edge, so the picture stays clear. */
 @Composable
-private fun BoxScope.FocusHelper(session: RobotSession, panelModifier: Modifier) {
+private fun BoxScope.FocusHelper(session: RobotSession) {
     var open by remember { mutableStateOf(false) }
     var score by remember { mutableStateOf<Double?>(null) }
     var best by remember { mutableStateOf(0.0) }
     LaunchedEffect(open) {
         if (!open) return@LaunchedEffect
         score = null; best = 0.0
+        val recent = ArrayDeque<Double>()
         while (true) {
             val s = runCatching { session.tonyWifi { it.sharpness() } }.getOrNull()
-            score = s
-            if (s != null && s > best) best = s
+            if (s == null) { score = null; recent.clear() } else {
+                recent.addLast(s); if (recent.size > 4) recent.removeFirst()
+                val smooth = recent.average()          // one noisy picture must not set the best
+                score = smooth
+                if (recent.size >= 3 && smooth > best) best = smooth
+            }
             kotlinx.coroutines.delay(250)
         }
     }
-    Pill(if (open) "Close focus" else "Focus", Brand.Cyan, dot = false,
-        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clickable { open = !open })
-    if (open) {
-        Column(panelModifier.fillMaxWidth().background(Color(0xCC000000)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (open) {
             val s = score
-            Text(if (s == null) "Waiting for a picture…" else "Sharpness ${"%.0f".format(s)}   best ${"%.0f".format(best)}",
-                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            LinearProgressIndicator(progress = { if (s == null || best <= 0.0) 0f else (s / best).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(10.dp), color = GoodGreen)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Turn the lens a little at a time. Stop at the highest number.", color = Brand.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                Text("Reset best", color = Brand.Cyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { best = 0.0 })
-            }
+            Pill(if (s == null) "…" else "${"%.0f".format(s)} · best ${"%.0f".format(best)}", Brand.Cyan, dot = false,
+                modifier = Modifier.clickable { best = 0.0 })              // a tap starts the best again
         }
+        Pill(if (open) "✕" else "Focus", Brand.Cyan, dot = false, modifier = Modifier.clickable { open = !open })
+    }
+    if (open) {
+        val s = score
+        LinearProgressIndicator(progress = { if (s == null || best <= 0.0) 0f else (s / best).toFloat().coerceIn(0f, 1f) },
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(6.dp), color = GoodGreen, trackColor = Color(0x55000000))
     }
 }
 
