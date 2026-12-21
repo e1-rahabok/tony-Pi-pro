@@ -77,6 +77,7 @@ def chat(system_prompt, turns, image_jpeg=None, max_tokens=200, search=False):
 def transcribe(wav_bytes):
     body = {"contents": [{"parts": [
         {"text": "Transcribe this audio exactly, in the language spoken (usually English). Reply with only the words spoken. "
+                 "The speaker is usually Iwan talking to a small robot called E2 (said \"E two\"). If a word sounds like one of the names Iwan, E2, E1 or Hiwonder, write that name. "
                  "If there is no clear speech, reply with exactly: <noise>"},
         {"inline_data": {"mime_type": "audio/wav", "data": base64.b64encode(wav_bytes).decode()}}]}]}
     t = _text_of(generate(config.TEXT_MODEL, body))

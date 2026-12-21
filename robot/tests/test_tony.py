@@ -402,6 +402,19 @@ class ReplyWindowTests(unittest.TestCase):
         t.voice.chime.assert_not_called()
         self.assertEqual(t.voice.listen.call_args_list[1][0][0], config.CONVERSATION_FOLLOWUP_SECONDS)
         self.assertEqual(t.remember_later.call_args[0][0], [("grown-up", "I am fine"), ("E2", "Yay!")])
+    def test_when_words_do_not_come_out_he_asks_once_to_hear_it_again(self):
+        t = self.make(["", "", ""])
+        t.voice.last_info = {"result": "recorded but no clear words"}
+        with mock.patch.object(tmain.wifi, "reachable", return_value=True):
+            t.converse()
+        self.assertEqual(t.voice.listen.call_count, 2)           # the second failure ends it
+        t.say.assert_called_once()
+        self.assertIn("say it again", t.say.call_args[0][0])
+    def test_silence_is_not_asked_about(self):
+        t = self.make([""])
+        with mock.patch.object(tmain.wifi, "reachable", return_value=True):
+            t.converse()
+        t.say.assert_not_called()
     def test_the_hello_opens_the_window_once_and_zero_seconds_switches_it_off(self):
         self.assertFalse(tmain.Tony().reply_window_pending)
         self.assertGreater(config.GREETING_REPLY_SECONDS, 0)
@@ -1669,7 +1682,7 @@ class TonyFlowTests(unittest.TestCase):
         v.last_info = {"result": "recorded but no clear words", "loudest": 0.04, "threshold": 0.02}
         self.t.converse()
         self.assertTrue(any(r["kind"] == "listen" and "did not catch" in r["text"] for r in self.t.memory.recent(5)))
-        answers = iter(["hello Tony", ""]); v.listen = lambda *a: next(answers)
+        v.last_info = {"result": "no speech started"}; answers = iter(["hello Tony", ""]); v.listen = lambda *a: next(answers)
         with mock.patch.object(gemini, "chat", return_value="Hi!"):
             self.t.converse()
         self.assertEqual(self.t.last_heard, "hello Tony")

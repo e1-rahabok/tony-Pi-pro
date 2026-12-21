@@ -861,6 +861,7 @@ class Tony:
             threading.Thread(target=self.identify, daemon=True).start()
             self.brain.reset()
         first = True
+        asked_again = False                 # he asks once to hear it again, never twice in a row
         while not self.quit.is_set():
             self.state = "listening"
             # the first turn: be quick to give up (someone set off the wake word by accident); follow-ups: stay open longer
@@ -875,12 +876,18 @@ class Tony:
                 if not wifi.reachable():
                     self.tell_no_network(); break
                 info = self.voice.last_info
+                if info.get("result") != "no speech started" and not asked_again and not self.quit.is_set():
+                    asked_again = True          # something was said, but it did not come out as words
+                    self.event("listen", "I did not catch that (%s); asking again" % info.get("result", "?"))
+                    self.say("Sorry, I did not catch that. Can you say it again?")
+                    continue
                 if info.get("result") == "no speech started":
                     self.event("listen", "Quiet, so I closed the conversation. Say the wake word to start again.")
                 else:
                     self.event("listen", "I did not catch anything (%s; loudest %s, needs %s)"
                                % (info.get("result", "?"), info.get("loudest", "?"), info.get("threshold", "?")))
                 break
+            asked_again = False
             self.last_heard = text
             self.event("heard", text)
             self.state = "thinking"
