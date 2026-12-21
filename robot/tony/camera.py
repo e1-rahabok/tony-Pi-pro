@@ -68,7 +68,8 @@ class Camera:
             return None
         g = self.cv2.cvtColor(f, self.cv2.COLOR_BGR2GRAY)
         h, w = g.shape
-        return float(self.cv2.Laplacian(g[h // 4: 3 * h // 4, w // 4: 3 * w // 4], self.cv2.CV_64F).var())
+        g = self.cv2.GaussianBlur(g[h // 6: 5 * h // 6, w // 6: 5 * w // 6], (5, 5), 0)     # sensor noise is fine detail too: smooth it away first
+        return float(self.cv2.Laplacian(g, self.cv2.CV_64F).var())
 
     def jpeg(self, max_age=3.0):
         with self.lock:

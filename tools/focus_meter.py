@@ -35,7 +35,7 @@ def sharpness(jpeg):
     """Variance of the Laplacian over the middle of the picture: higher is sharper."""
     g = np.asarray(Image.open(io.BytesIO(jpeg)).convert("L"), dtype=np.float32)
     h, w = g.shape
-    g = g[h // 4: 3 * h // 4, w // 4: 3 * w // 4]
+    g = g[h // 6: 5 * h // 6, w // 6: 5 * w // 6]
     lap = g[1:-1, 1:-1] * 4 - g[:-2, 1:-1] - g[2:, 1:-1] - g[1:-1, :-2] - g[1:-1, 2:]
     return float(lap.var())
 

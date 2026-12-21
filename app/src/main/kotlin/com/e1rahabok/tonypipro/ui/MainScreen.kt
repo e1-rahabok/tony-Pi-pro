@@ -274,12 +274,26 @@ private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPersonality: () -> Un
     }
 }
 
-/** Display 1: the camera, kept to its real 4:3 shape, with a glowing edge and a LIVE badge. */
+/** Display 1: the camera, kept to its real 4:3 shape, with a glowing edge and a LIVE badge. A tap opens it full screen. */
 @Composable
 private fun CameraPane(session: RobotSession, asleep: Boolean, modifier: Modifier) {
+    var full by remember { mutableStateOf(false) }
+    CameraBox(session, asleep, modifier.clickable { full = true }, showFocus = !full)
+    if (full) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { full = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            CameraBox(session, asleep, Modifier.fillMaxSize().clickable { full = false }, showFocus = true, rounded = false)
+        }
+    }
+}
+
+@Composable
+private fun CameraBox(session: RobotSession, asleep: Boolean, modifier: Modifier, showFocus: Boolean, rounded: Boolean = true) {
     val frame by session.frame.collectAsStateWithLifecycle()
     val status by session.videoStatus.collectAsStateWithLifecycle()
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(if (rounded) 18.dp else 0.dp)
     Box(
         modifier.clip(shape).background(Color.Black)
             .border(1.dp, Brush.linearGradient(listOf(Brand.Cyan.copy(alpha = 0.7f), Color(0x22FFFFFF), Brand.Violet.copy(alpha = 0.6f))), shape),
@@ -288,7 +302,7 @@ private fun CameraPane(session: RobotSession, asleep: Boolean, modifier: Modifie
         val f = frame
         if (asleep) {
             Text("E2 is asleep and his camera is off.\nSay \"Hey E2\" or \"Hello Hiwonder\" to wake him.", color = Brand.Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
-            FocusHelper(session)      // opening it wakes him
+            if (showFocus) FocusHelper(session)      // opening it wakes him
             return@Box
         }
         if (f != null && status != VideoStatus.IDLE) {
@@ -304,7 +318,7 @@ private fun CameraPane(session: RobotSession, asleep: Boolean, modifier: Modifie
         if (status == VideoStatus.LIVE) {
             Pill("LIVE", Brand.Coral, pulse = true, modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
         }
-        FocusHelper(session)
+        if (showFocus) FocusHelper(session)
     }
 }
 
@@ -322,10 +336,10 @@ private fun BoxScope.FocusHelper(session: RobotSession) {
         while (true) {
             val s = runCatching { session.tonyWifi { it.sharpness() } }.getOrNull()
             if (s == null) { score = null; recent.clear() } else {
-                recent.addLast(s); if (recent.size > 4) recent.removeFirst()
-                val smooth = recent.average()          // one noisy picture must not set the best
+                recent.addLast(s); if (recent.size > 8) recent.removeFirst()
+                val smooth = recent.sorted()[recent.size / 2]          // the middle of the last two seconds: one odd picture counts for nothing
                 score = smooth
-                if (recent.size >= 3 && smooth > best) best = smooth
+                if (recent.size >= 5 && smooth > best) best = smooth
             }
             kotlinx.coroutines.delay(250)
         }
