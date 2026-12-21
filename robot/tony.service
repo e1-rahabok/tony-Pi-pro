@@ -15,7 +15,8 @@ Environment=TONY_DATA=/home/pi/tony_data
 UMask=0077
 # The break dance at wake-up (down to the floor and up again). 1 = on, 0 = off.
 Environment=TONY_DANCE=0
-ExecStartPre=/bin/sleep 20
+# Wait until the factory software answers (about 25 seconds after power-on), for 60 seconds at most.
+ExecStartPre=/usr/bin/python3 /home/pi/tony_app/tony/wait_for_factory.py 60
 ExecStart=/usr/bin/python3 -m tony
 Restart=on-failure
 RestartSec=10

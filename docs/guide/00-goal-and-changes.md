@@ -81,7 +81,7 @@ The factory app is a remote control. Ours is a dashboard. It is made for one rob
 ![The Connect screen: robot detected](img/connect-screen.png)
 
 - A full-screen photo of the robot is the background. The text is on panels that look like glass.
-- It **looks for the robot by itself** every 12 seconds. It shows **when the robot last answered**, for example "Detected at 8:31 am".
+- It **looks for the robot by itself**: every 2 seconds while he is not found, every 12 seconds once he is. On a phone hotspot it tries every address of the network, so you do not need to type one. It shows **when the robot last answered**, for example "Detected at 8:31 am".
 - If the robot does not answer, the card turns amber (orange-yellow). It shows when the robot was last seen.
 - A **Last session** card shows when the last session ended and how long it lasted. It also shows how it ended and the battery at that time.
 - There is only **one robot**. There is no list to choose from.

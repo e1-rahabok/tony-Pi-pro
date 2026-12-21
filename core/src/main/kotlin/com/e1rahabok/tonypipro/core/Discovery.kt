@@ -33,6 +33,29 @@ object Discovery {
     }
 
     /**
+     * Every host address in the subnet around [address] (at most a /24, so at most 254 hosts), without the phone's own address
+     * and without the network and broadcast addresses. A broadcast into a phone hotspot can be dropped; a direct message to each
+     * address is not. Empty for a subnet too small to hold a robot (/31, /32).
+     */
+    fun sweepHosts(address: ByteArray, prefixLength: Int): List<InetAddress> {
+        if (address.size != 4 || prefixLength > 30) return emptyList()
+        val prefix = prefixLength.coerceAtLeast(24)
+        var own = 0
+        for (b in address) own = (own shl 8) or (b.toInt() and 0xFF)
+        val base = own and (-1 shl (32 - prefix))
+        val size = 1 shl (32 - prefix)
+        val out = ArrayList<InetAddress>(size - 2)
+        for (i in 1 until size - 1) {
+            val ip = base + i
+            if (ip == own) continue
+            out += InetAddress.getByAddress(
+                byteArrayOf((ip ushr 24).toByte(), (ip ushr 16).toByte(), (ip ushr 8).toByte(), ip.toByte()),
+            )
+        }
+        return out
+    }
+
+    /**
      * Broadcasts the discovery request and collects replies until [timeoutMs] has passed.
      *
      * [targets] are the addresses to send to; pass the Wi-Fi subnet's broadcast address plus

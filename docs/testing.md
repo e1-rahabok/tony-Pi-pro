@@ -67,7 +67,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 244 tests
+### E2's program (Python): 260 tests
 
 ```
 python robot/tests/test_tony.py
@@ -93,6 +93,7 @@ Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versi
 | Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 40 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone never re-joins the same network, a network without internet is left for one that has it and returned to if neither does, a join in progress is not cut off |
 | History, History wiring | 22 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
 | Live conversation | 10 | His voice and character are sent, a turn is played and written down, asked movements are done, stop ends at once, the wake word cuts him off, and with no connection the turn-by-turn way is used, the words heard are written as he starts to answer, a stock refusal starts a fresh conversation |
+| Start-up speed | 4 | E2 stops waiting for the factory software as soon as it answers, never waits for ever, and writes his hello while he waves (and says a plain one if Gemini fails) |
 | Settings and memory | 4 | Bad settings are refused, presenting mode goes on and off, one sentence is kept from a chat |
 | Conversation signs | 6 | The nod ends on the person, a sign never fights another movement, the head turns towards a face within its limits, the thinking tilt only when slow, a wave goodbye |
 | Owner file | 1 | The facts about the owner reach his mind, and a missing file changes nothing |
@@ -110,7 +111,7 @@ Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versi
 | Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |
 | Flow | 15 | A whole conversation, muting, "stop", battery warnings, the 20 % shutdown, no shutdown while charging, typed text, the status feed |
 
-### The app's logic (Kotlin): 73 tests
+### The app's logic (Kotlin): 76 tests
 
 ```
 ./gradlew :core:test
@@ -126,7 +127,7 @@ These test the `core` module, which has no Android code.
 | `TonyStatusTest`, `TonyWifiTest` | 19 | Reading the status feed and the Wi-Fi report, including robots that send fewer fields |
 | `TonyHistoryTest` | 12 | Reading charts, runs, chat and services (also with broken points), exact lowest and highest value, the drain slope (only after the last typed voltage), the time to 20 %, gaps in a line, axis limits, and the request paths |
 | `TonySettingsTest` | 4 | Reading and sending the character, voice and switches |
-| `DiscoveryTest`, `MjpegTest`, `FriendlyTimeTest` | 11 | Finding the robot, cutting the video into frames, and words like "today 8:12 am" |
+| `DiscoveryTest`, `MjpegTest`, `FriendlyTimeTest` | 13 | Finding the robot (including the list of addresses a hotspot search tries), cutting the video into frames, and words like "today 8:12 am" |
 
 ### Not tested automatically
 

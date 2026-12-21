@@ -6,6 +6,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import com.e1rahabok.tonypipro.core.Discovery
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.Inet4Address
@@ -86,6 +87,30 @@ class NetworkBinder(context: Context) {
         return targets.toList()
     }
 
+    /**
+     * A direct message address for every other host of the subnet. The second pass of a search uses it, because a broadcast
+     * into a phone hotspot is often dropped and a direct message is not. On a Wi-Fi network it covers that network; when this
+     * phone is the hotspot (no Wi-Fi network to Android) it covers the phone's own private networks, but not the mobile data one.
+     */
+    fun sweepTargets(): List<InetAddress> {
+        val out = LinkedHashSet<InetAddress>()
+        if (wifi != null) {
+            props?.linkAddresses?.forEach { la ->
+                val a = la.address
+                if (a is Inet4Address) out += Discovery.sweepHosts(a.address, la.prefixLength)
+            }
+        } else {
+            runCatching {
+                NetworkInterface.getNetworkInterfaces().toList()
+                    .filter { it.isUp && !it.isLoopback && MOBILE_PREFIXES.none { p -> it.name.startsWith(p) } }
+                    .flatMap { it.interfaceAddresses }
+                    .filter { it.address is Inet4Address && it.address.isSiteLocalAddress }
+                    .forEach { out += Discovery.sweepHosts(it.address.address, it.networkPrefixLength.toInt()) }
+            }
+        }
+        return out.take(1000)
+    }
+
     /** Broadcast addresses of every private IPv4 network this phone is on, its own hotspot included. */
     private fun localBroadcasts(): List<InetAddress> = runCatching {
         NetworkInterface.getNetworkInterfaces().toList()
@@ -94,4 +119,9 @@ class NetworkBinder(context: Context) {
             .filter { it.address is Inet4Address && it.address.isSiteLocalAddress }
             .mapNotNull { it.broadcast }
     }.getOrDefault(emptyList())
+
+    private companion object {
+        /** Mobile data, tunnels and the like: never a place where the robot is. */
+        val MOBILE_PREFIXES = listOf("rmnet", "ccmni", "v4-", "tun", "dummy", "ppp", "clat")
+    }
 }

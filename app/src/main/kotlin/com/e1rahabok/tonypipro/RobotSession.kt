@@ -186,12 +186,16 @@ class RobotSession(private val app: Application) {
             try {
                 lock.setReferenceCounted(false)
                 lock.acquire()
-                // The first pass can miss: right after launch the Wi-Fi details may not be known yet, and
-                // Wi-Fi power saving can drop a broadcast. Try a second time before giving up.
+                // The first pass broadcasts. It can miss: right after launch the Wi-Fi details may not be known yet, and
+                // Wi-Fi power saving or a phone hotspot can drop a broadcast. The second pass also sends a direct message to
+                // every address of the subnet, which gets through where a broadcast does not.
                 val result = withContext(io) {
-                    var found = Discovery.scan(network.broadcastTargets(), configure = network::bind)
-                    if (found.isEmpty()) found = Discovery.scan(network.broadcastTargets(), configure = network::bind)
+                    var found = Discovery.scan(network.broadcastTargets(), timeoutMs = 1500, configure = network::bind)
+                    if (found.isEmpty()) found = Discovery.scan(network.broadcastTargets() + network.sweepTargets(), timeoutMs = 2500, configure = network::bind)
                     found
+                }
+                if (result.map { it.host } != _found.value.map { it.host }) {
+                    log(if (result.isEmpty()) "Search: E2 not found" else "Search: found ${result.joinToString { it.host }}")
                 }
                 _found.value = result
                 if (result.isNotEmpty()) markSeen()

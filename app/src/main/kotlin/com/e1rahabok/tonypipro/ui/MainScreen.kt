@@ -124,7 +124,7 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
         val shortScreen = LocalConfiguration.current.screenHeightDp < 520
         when {
             posture is FoldPosture.Tabletop -> {
-                val topDp = with(density) { posture.hinge.top.toDp() }.coerceIn(140.dp, maxHeight - 200.dp)
+                val topDp = with(density) { posture.hinge.top.toDp() }.coerceIn(140.dp, (maxHeight - 200.dp).coerceAtLeast(140.dp))
                 val hingeDp = with(density) { (posture.hinge.bottom - posture.hinge.top).toDp() }
                 Column(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxWidth().height(topDp)) {
@@ -140,7 +140,7 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
                 }
             }
             posture is FoldPosture.Book -> {
-                val leftDp = with(density) { posture.hinge.left.toDp() }.coerceIn(200.dp, maxWidth - 200.dp)
+                val leftDp = with(density) { posture.hinge.left.toDp() }.coerceIn(200.dp, (maxWidth - 200.dp).coerceAtLeast(200.dp))
                 val hingeDp = with(density) { (posture.hinge.right - posture.hinge.left).toDp() }
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.width(leftDp).fillMaxHeight().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

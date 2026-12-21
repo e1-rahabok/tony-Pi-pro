@@ -118,7 +118,7 @@ The robot then joins it anywhere when no home network is in range.
 
 1. Switch your phone hotspot on. Keep it on, with no timeout.
 2. Switch the robot on. He scans every 10 seconds and joins the hotspot by himself. If he finds no saved network for 60 seconds and no cable is plugged in, he says: "I am awake, but I cannot reach the network. Please switch on your phone hotspot." If he has a network but no internet, he says: "I am awake, but I cannot reach the internet. Please bring me closer to the Wi-Fi, or switch on your phone hotspot." He says it again every 3 minutes (only once while presenting). He saves these sentences while he has internet. With none saved yet, he gives two sad beeps.
-3. Open the app on the same phone. It finds him on the hotspot network. If it does not, tap **Enter address** and type the address the phone shows for him.
+3. Open the app on the same phone. It finds him on the hotspot network, usually about 30 seconds after you switch him on (he needs that long to start). If it does not, tap **Enter address** and type the address the phone shows for him.
 4. To use the venue's own Wi-Fi instead, open **Wi-Fi**, add it, and tap **Use**.
 
 If the hotspot does not work, plug in a network cable. That is the way back in.

@@ -54,10 +54,10 @@ stateDiagram-v2
     shutting_down --> [*]
 ```
 
-1. **Starts alone.** `tony.service` starts at boot.
+1. **Starts alone.** `tony.service` starts at boot. It first waits until the factory software answers (about 25 seconds after power-on), and no longer than 60 seconds (`robot/tony/wait_for_factory.py`).
 2. **Gets up.** E2 reads the tilt sensor. If the robot lies on its front or back, it runs the factory get-up action for that side. It tries at most 3 times in 10 minutes, and only when the robot lies still. It never tries while you carry the robot.
 3. **Looks around.** It turns its head left, right and up and takes a picture each time, then waves.
-4. **Greets.** It says one short hello about what it saw, its feelings or a question, different from its last few hellos, and moves as it speaks. It greets you by name if it knows your face. A break dance can be added with `TONY_DANCE=1` (`robot/tony/choreography.py`).
+4. **Greets.** Gemini writes the hello while he waves, so the wave does not delay it. It says one short hello about what it saw, its feelings or a question, different from its last few hellos, and moves as it speaks. It greets you by name if it knows your face. A break dance can be added with `TONY_DANCE=1` (`robot/tony/choreography.py`).
 5. **Waits and listens.** It wakes on "Hello Hiwonder" (the voice module) or "Hey E2" (software on the robot). E2 then holds a live conversation (see "Conversation" below). It ends after 30 quiet seconds.
 6. **Sleeps.** After 3 quiet minutes the camera goes off and the fidgets stop. The robot keeps standing. The wake word, a typed message or the app's Wake button wakes it.
 7. **Shuts down in steps.** See "Battery" below.
@@ -158,7 +158,7 @@ The pack can run flat or the switch can be flipped at any time. So:
 
 | Screen | What it shows |
 |---|---|
-| **Connect** | A full-screen photo of the robot with panels on top. It scans for E2 every 12 seconds and says when it was detected. It also shows how the last session ended. |
+| **Connect** | A full-screen photo of the robot with panels on top. It looks for E2 every 2 seconds while he is not found, and every 12 seconds once he is. The first pass broadcasts. The second pass also sends a direct message to every address of the network, which gets through a phone hotspot where a broadcast is dropped. It says when he was detected. It also shows how the last session ended. |
 | **Dashboard** | Three parts: the live camera (small, 4:3), a health panel (battery in % and minutes, state, Wi-Fi, CPU heat, Gemini calls, camera, **Charged** and **Set voltage**), and the Gemini chat with what E2 heard and said. The chat has a line that says real time or turn by turn, **Mute** and **Wake**, a **Dance** button and a box to type to E2. A yellow line at the top shows while his voice is used up. |
 | **Character** | Presenting mode, little steps, "Hey E2", live voice, voice, pitch and the text that describes who he is. |
 | **Wi-Fi** | The five steps with a tick, cross or dot. The network in use. Saved networks with a kind (home, phone hotspot, other). Nearby networks, and a form to add one. |

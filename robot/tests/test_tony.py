@@ -1845,5 +1845,44 @@ class TonyFlowTests(unittest.TestCase):
         self.assertEqual(c.post("/mute", json={"muted": True}).get_json()["muted"], True)
         self.assertTrue(c.post("/stop").get_json()["ok"])
 
+class StartUpSpeedTests(unittest.TestCase):
+    def test_waiting_for_the_factory_software_ends_at_once_when_it_answers(self):
+        from tony import wait_for_factory as w
+        naps = []
+        self.assertTrue(w.wait(longest=60, settle=1.0, check=lambda: True, sleep=naps.append))
+        self.assertEqual(naps, [1.0])                      # only the short settle, not a fixed 20 seconds
+    def test_waiting_polls_until_it_answers_and_never_waits_forever(self):
+        from tony import wait_for_factory as w
+        answers, now = iter([False, False, True]), [0.0]
+        def nap(s): now[0] += s
+        self.assertTrue(w.wait(longest=60, settle=1.0, check=lambda: next(answers), sleep=nap, clock=lambda: now[0]))
+        now[0] = 0.0
+        self.assertFalse(w.wait(longest=5, settle=1.0, check=lambda: False, sleep=nap, clock=lambda: now[0]))
+        self.assertGreaterEqual(now[0], 5)
+    def test_the_hello_is_written_while_he_waves(self):
+        t = tmain.Tony(); t.event = mock.Mock(); t.say = mock.Mock(); t.identify = mock.Mock()
+        t.motion = mock.Mock(); t.camera = mock.Mock(); t.camera.jpeg.return_value = b"jpeg"
+        t.memory = mock.Mock(); t.memory.recent.return_value = []
+        t.brain = mock.Mock(who="", system_prompt=lambda: "system")
+        order = []
+        def chat(system, turns, image_jpeg=None):
+            order.append("gemini starts"); time.sleep(0.2); order.append("gemini ends"); return "Hello there, friend!"
+        def wave():
+            order.append("wave starts"); time.sleep(0.3); order.append("wave ends"); return True
+        t.motion.wave.side_effect = wave
+        with mock.patch.object(gemini, "chat", chat), mock.patch.object(tmain.time, "sleep", lambda s: None):
+            t.wake_up()
+        self.assertLess(order.index("gemini starts"), order.index("wave ends"))        # asked before the wave is over
+        self.assertEqual(order[-1], "wave ends")
+        t.say.assert_called_once_with("Hello there, friend!")
+    def test_a_failed_hello_falls_back_to_a_plain_one(self):
+        t = tmain.Tony(); t.event = mock.Mock(); t.say = mock.Mock(); t.identify = mock.Mock()
+        t.motion = mock.Mock(); t.camera = mock.Mock(); t.camera.jpeg.return_value = b"jpeg"
+        t.memory = mock.Mock(); t.memory.recent.return_value = []
+        t.brain = mock.Mock(who="", system_prompt=lambda: "system")
+        with mock.patch.object(gemini, "chat", side_effect=gemini.GeminiError("no")), mock.patch.object(tmain.time, "sleep", lambda s: None):
+            t.wake_up()
+        self.assertIn("I am up", t.say.call_args.args[0])
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

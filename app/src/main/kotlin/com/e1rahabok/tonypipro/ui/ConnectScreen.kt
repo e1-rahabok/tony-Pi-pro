@@ -71,11 +71,12 @@ fun ConnectScreen(session: RobotSession, onOpenAppSettings: () -> Unit, onSavedH
     val target: RobotInfo? = found.firstOrNull { last?.serial != null && it.serial == last.serial } ?: found.firstOrNull() ?: last
     val showManual = manualOpen || (target == null && !scanning)
 
-    // Keep looking quietly while this screen is up.
+    // Keep looking quietly while this screen is up: quickly while E2 is not found (he may still be starting), slowly once he is.
     LaunchedEffect(permissionOk) {
         while (permissionOk) {
             session.scan()
-            delay(12_000)
+            delay(if (session.found.value.isEmpty()) 2_000 else 12_000)
+            while (session.scanning.value) delay(250)
         }
     }
 

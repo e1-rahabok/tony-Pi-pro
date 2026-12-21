@@ -781,6 +781,40 @@ class Tony:
                 self.fallen = False
 
     # ---------- the day ----------
+    def start_greeting(self, frames):
+        """Ask Gemini for the wake-up hello in the background and return at once. The caller waves meanwhile, then calls the
+        returned function for the line ("" when Gemini gave none)."""
+        who = self.brain.who
+        topic = random.choice(("something you can see in the pictures", "what the people or the person in front of you might be doing",
+                               "how you feel after your nap", "something you want to do today", "a little question for whoever is there"))
+        ask = ("You have just woken up from a nap. You looked left, right and up; the pictures are in that order. "
+               "Say hello in one short sentence, at most 15 words, about %s." % topic)
+        old = [r["text"] for r in self.memory.recent(300) if r["kind"] == "greeting"][-5:]
+        if old:
+            ask += " Say something quite different from these earlier hellos: " + " / ".join(old)
+        if who:
+            ask += " Start by greeting %s by first name." % who.split()[0]
+        else:
+            ask += " Start with a short good-%s greeting, and do not use anyone's name." % time_of_day()
+        system = self.brain.system_prompt()
+
+        box = {"line": ""}
+
+        def job():
+            try:
+                box["line"] = trim_words(gemini.chat(system, [("user", ask)], image_jpeg=frames or None), config.WAKE_UP_MAX_WORDS)
+            except gemini.GeminiError:
+                pass
+            except Exception as e:
+                self.event("error", "the hello could not be written: %s" % e)
+        worker = threading.Thread(target=job, daemon=True)
+        worker.start()
+
+        def result():
+            worker.join(60)
+            return box["line"]
+        return result
+
     def wake_up(self):
         self.woke = True; self.last_activity = time.monotonic()
         self.state = "waking"
@@ -797,6 +831,7 @@ class Tony:
         self.identify()
         seen.append(self.camera.jpeg())                      # and one straight ahead
         frames = [f for f in seen if f]
+        greeting = self.start_greeting(frames)                    # Gemini writes the hello while he waves
         try:
             self.motion.wave()                                    # hello!
         except Exception as e:
@@ -811,22 +846,7 @@ class Tony:
                     self.event("error", "dance failed: %s" % e)
             dance = threading.Thread(target=dance_job, daemon=True); dance.start()       # he dances while he talks
             self.state = "dancing"
-        who = self.brain.who
-        topic = random.choice(("something you can see in the pictures", "what the people or the person in front of you might be doing",
-                               "how you feel after your nap", "something you want to do today", "a little question for whoever is there"))
-        ask = ("You have just woken up from a nap. You looked left, right and up; the pictures are in that order. "
-               "Say hello in one short sentence, at most 15 words, about %s." % topic)
-        old = [r["text"] for r in self.memory.recent(300) if r["kind"] == "greeting"][-5:]
-        if old:
-            ask += " Say something quite different from these earlier hellos: " + " / ".join(old)
-        if who:
-            ask += " Start by greeting %s by first name." % who.split()[0]
-        else:
-            ask += " Start with a short good-%s greeting, and do not use anyone's name." % time_of_day()
-        try:
-            line = trim_words(gemini.chat(self.brain.system_prompt(), [("user", ask)], image_jpeg=frames or None), config.WAKE_UP_MAX_WORDS)
-        except gemini.GeminiError:
-            line = ""
+        line = greeting()
         line = line or "Yaaawn! Good %s! I am up, I am up!" % time_of_day()
         self.memory.log("greeting", written(line))
         self.say(line)
