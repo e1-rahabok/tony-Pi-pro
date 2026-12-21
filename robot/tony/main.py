@@ -96,7 +96,7 @@ class Tony:
             "battery": self.battery_info(),
             "talk_mode": self.talk_mode, "real_time": config.LIVE_ENABLED and not self.live_failed,
             "gemini": {"calls": g.calls, "errors": g.errors, "last_error": g.last_error,
-                       "last_error_s_ago": int(time.time() - g.last_error_at) if g.last_error_at else None, "quota_blocked": g.quota_blocked,
+                       "last_error_s_ago": int(time.time() - g.last_error_at) if g.last_error_at else None, "quota_blocked": g.quota_blocked, "credit_gone": g.credit_gone,
                        "voice_back_at": gemini.voice_back_at()},
             "camera_ok": (not self.asleep) and self.camera.frame() is not None, "asleep": self.asleep,
             "faces_ready": self.faces is not None,
@@ -435,6 +435,8 @@ class Tony:
         if spoken is False and not self.voice.muted:
             if not wifi.reachable():
                 self.tell_no_network()
+            elif gemini.STATS.credit_gone:
+                self.tell_offline(wifi.SAY_NO_CREDIT)
             elif gemini.voice_used_up:
                 self.tell_offline(wifi.SAY_NO_VOICE)
         return spoken
@@ -517,6 +519,34 @@ class Tony:
         self.attention = (int(max(-150, min(150, pitch - off[1] * config.ATTEND_GAIN))),
                           int(max(-250, min(250, yaw - off[0] * config.ATTEND_GAIN))))
         self.motion.glance(*self.attention)
+
+    def find_person(self):
+        """Called by voice with no face in view: look a little left and right for one (the head only), and stay turned to
+        the first face he finds. If there is none he looks back to where he was."""
+        if not (config.ATTEND_ENABLED and self.faces):
+            return
+        home = self.attention
+        try:
+            for yaw in (home[1], 150, -150):
+                if yaw != home[1]:
+                    self.motion.glance(home[0], yaw, 500)
+                    time.sleep(0.8)                    # the head turns, then the camera needs a moment
+                frame = self.camera.frame()
+                if frame is not None and self.faces.offset(frame) is not None:
+                    self.attention = (home[0], yaw)
+                    self.look_at_person()
+                    self.event("see", "turned towards a face")
+                    return
+            self.motion.glance(*home)
+        except Exception as e:
+            self.event("error", "looking for a face failed: %s" % e)
+
+    def attend_until(self, done):
+        """While the conversation goes on and he is not talking, keep his face towards yours. done: a threading.Event."""
+        self.find_person()
+        while not done.wait(config.ATTEND_SECONDS):
+            if not (self.voice.speaking or self.performing or self.quit.is_set()):
+                self.look_at_person()
 
     def may_step(self):
         battery_percent = self.pct()
@@ -860,6 +890,14 @@ class Tony:
         if not reply_window:
             threading.Thread(target=self.identify, daemon=True).start()
             self.brain.reset()
+        attending = threading.Event()
+        threading.Thread(target=self.attend_until, args=(attending,), daemon=True).start()
+        try:
+            self._turns(reply_window, lead)
+        finally:
+            attending.set()
+
+    def _turns(self, reply_window, lead):
         first = True
         asked_again = False                 # he asks once to hear it again, never twice in a row
         while not self.quit.is_set():
@@ -876,6 +914,8 @@ class Tony:
                 if not wifi.reachable():
                     self.tell_no_network(); break
                 info = self.voice.last_info
+                if gemini.STATS.credit_gone:
+                    self.tell_offline(wifi.SAY_NO_CREDIT); break
                 if info.get("result") != "no speech started" and not asked_again and not self.quit.is_set():
                     asked_again = True          # something was said, but it did not come out as words
                     self.event("listen", "I did not catch that (%s); asking again" % info.get("result", "?"))
@@ -959,6 +999,8 @@ class Tony:
             reply = self.brain.reply(text, image_jpeg=image)
         except gemini.GeminiError as e:
             self.event("error", "Gemini: %s" % e)
+            if gemini.STATS.credit_gone:
+                self.tell_offline(wifi.SAY_NO_CREDIT); return False
             self.say("Sorry! My thinking got all muddled. Say it again?"); return True
         self.say(reply)
         return True

@@ -48,6 +48,8 @@ data class TonyGemini(
     @SerialName("last_error") val lastError: String = "",
     @SerialName("last_error_s_ago") val lastErrorSecondsAgo: Int? = null,
     @SerialName("quota_blocked") val quotaBlocked: Boolean = false,
+    /** Error 402: the Google credit is used up. */
+    @SerialName("credit_gone") val creditGone: Boolean = false,
     /** When E2 can make new spoken sentences again (Unix seconds). Null when he can now. */
     @SerialName("voice_back_at") val voiceBackAt: Long? = null,
 )

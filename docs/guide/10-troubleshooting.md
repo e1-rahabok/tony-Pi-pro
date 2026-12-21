@@ -65,7 +65,7 @@ The **wake word** is the phrase that makes E2 start to listen.
 | The chat shows an amber (yellow-orange) "did not catch anything" | He recorded, but could not find speech. | This is normal in noise. The note shows the sound level he measured. So you can tell quiet speech from noise. |
 | He speaks, but the voice is very loud or very quiet | Gemini's voice level is different from the factory prompts (the robot's built-in spoken messages). | Change `GEMINI_TTS_GAIN` (default 0.275). |
 | He makes no new sentences, and the app shows a yellow line | The daily speech limit of both speech models is used up. | Wait for the time in the line. Live conversation still works. On the free tier (level), turn on billing ([chapter 8](08-gemini-and-photos.md)). |
-| He is silent and the app shows HTTP 402 | The Gemini credit is gone. | Add credit ([gemini.md](../gemini.md)). |
+| He says his Google credit has run out, and the app shows a red banner (HTTP 402) | The Gemini credit is gone. | Add credit ([gemini.md](../gemini.md)). |
 | He says he cannot reach the network or the internet, or gives two sad beeps | No network, or a weak signal. | Move him nearer to an access point, or switch on your phone hotspot ([chapter 13](13-venue-wifi.md)). |
 | The chat line says turn by turn after "Hey E2" | Live conversation is off, or did not connect. | Check the **Live voice** switch on the **Character** screen, and the Wi-Fi. |
 | "Hey E2" does not wake him | The switch is off, or the speech model is missing. | Look at `hey_e2` in `/status`. See [chapter 7](07-e2-on-the-robot.md). |

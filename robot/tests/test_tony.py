@@ -420,6 +420,47 @@ class ReplyWindowTests(unittest.TestCase):
         self.assertGreater(config.GREETING_REPLY_SECONDS, 0)
 
 
+class AttentionAndCreditTests(unittest.TestCase):
+    def tony(self):
+        t = tmain.Tony(); t.motion = mock.Mock(); t.camera = mock.Mock(); t.faces = mock.Mock(); t.voice = mock.Mock()
+        t.attention = (150, 0)
+        return t
+    def test_with_no_face_in_view_he_looks_left_and_right_and_stays_turned_to_the_first_face(self):
+        t = self.tony(); t.faces.offset.side_effect = [None, None, (5, 5)]
+        with mock.patch.object(tmain.time, "sleep"):
+            t.find_person()
+        self.assertEqual(t.attention, (150, -150))
+        self.assertEqual([c[0][1] for c in t.motion.glance.call_args_list[:2]], [150, -150])
+    def test_with_no_face_anywhere_he_looks_back_to_where_he_was(self):
+        t = self.tony(); t.faces.offset.return_value = None
+        with mock.patch.object(tmain.time, "sleep"):
+            t.find_person()
+        self.assertEqual(t.motion.glance.call_args[0], (150, 0)); self.assertEqual(t.attention, (150, 0))
+    def test_a_face_already_in_view_means_no_search(self):
+        t = self.tony(); t.faces.offset.return_value = (0, 0)
+        with mock.patch.object(tmain.time, "sleep"):
+            t.find_person()
+        t.motion.glance.assert_not_called()
+    def test_when_the_credit_is_gone_he_says_so_from_the_saved_sentence_and_the_status_shows_it(self):
+        t = tmain.Tony(); t.voice = mock.Mock(); t.voice.speak.return_value = False; t.voice.muted = False
+        gemini.STATS.credit_gone = True
+        self.addCleanup(setattr, gemini.STATS, "credit_gone", False)
+        with mock.patch.object(tmain.wifi, "reachable", return_value=True):
+            t.say("Hello there")
+        t.voice.speak_offline.assert_called_once_with(tmain.wifi.SAY_NO_CREDIT)
+        t.motion = mock.Mock(disabled_until=0, last_gesture="", last_error="", last_cue=""); t.motion.posture.return_value = "upright"
+        self.assertTrue(t.snapshot()["gemini"]["credit_gone"])
+    def test_a_402_sets_and_a_good_answer_clears_the_credit_flag(self):
+        bad = mock.Mock(status_code=402); good = mock.Mock(status_code=200); good.json.return_value = {}
+        with mock.patch.object(gemini.requests, "post", return_value=bad), mock.patch.object(gemini, "_key", return_value="k"):
+            with self.assertRaises(gemini.GeminiError):
+                gemini.generate("m", {})
+            self.assertTrue(gemini.STATS.credit_gone)
+        with mock.patch.object(gemini.requests, "post", return_value=good), mock.patch.object(gemini, "_key", return_value="k"):
+            gemini.generate("m", {})
+        self.assertFalse(gemini.STATS.credit_gone)
+
+
 class TalkModeTests(unittest.TestCase):
     def test_the_status_says_how_he_is_talking(self):
         t = tmain.Tony(); t.motion = mock.Mock(disabled_until=0, last_gesture="", last_error="", last_cue="")

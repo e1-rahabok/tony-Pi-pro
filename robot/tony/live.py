@@ -322,7 +322,8 @@ class Live:
             self.tony.your_turn()
 
     def _attend(self):
-        """While he listens, keep his face towards yours."""
+        """While he listens, find your face and keep his face towards yours."""
+        self.tony.find_person()
         while not self.done.wait(config.ATTEND_SECONDS):
             if not (self.player.busy or self.moving):
                 self.tony.look_at_person()

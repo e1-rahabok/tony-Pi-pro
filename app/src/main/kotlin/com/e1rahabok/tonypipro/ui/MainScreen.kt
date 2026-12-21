@@ -364,7 +364,7 @@ private fun HealthPane(
                 HealthRow("E2", state.first, state.second)
                 t.health.wifiDbm?.let { HealthRow("Wi-Fi", "$it dBm", if (it >= -60) GoodGreen else if (it >= -70) WarnAmber else StopRed) }
                 t.health.cpuTempC?.let { HealthRow("CPU", "${"%.0f".format(it)} °C", if (it < 70) GoodGreen else if (it < 80) WarnAmber else StopRed) }
-                HealthRow("Gemini", "${t.gemini.calls} calls, ${t.gemini.errors} err", if (t.gemini.quotaBlocked) StopRed else GoodGreen)
+                HealthRow("Gemini", "${t.gemini.calls} calls, ${t.gemini.errors} err", if (t.gemini.quotaBlocked || t.gemini.creditGone) StopRed else GoodGreen)
                 HealthRow("Camera", if (t.asleep) "off (asleep)" else if (t.cameraOk) "ok" else "not answering", if (t.asleep) Brand.Muted else if (t.cameraOk) GoodGreen else WarnAmber)
                 HealthRow("Sees", t.who ?: "nobody known", Brand.Cyan)
                 t.lastWakeSecondsAgo?.let { HealthRow("Woken", agoText(it) + " ago") }
@@ -492,7 +492,8 @@ private fun ChatPane(t: TonyStatus, lines: List<TonyLine>, onMute: (Boolean) -> 
                 t.talkMode == "turn by turn" || !t.realTime -> WarnAmber
                 else -> Brand.Muted
             })
-            if (t.gemini.voiceBackAt == null && t.gemini.quotaBlocked) Banner("Google refused the last request because of a usage limit. E2 tries again by himself.", WarnAmber)
+            if (t.gemini.creditGone) Banner("Your Google credit has run out (error 402). E2 cannot think or talk until you add credit in Google AI Studio.", StopRed)
+            else if (t.gemini.voiceBackAt == null && t.gemini.quotaBlocked) Banner("Google refused the last request because of a usage limit. E2 tries again by himself.", WarnAmber)
             else if (t.gemini.voiceBackAt == null && t.gemini.errors > 0 && (t.gemini.lastErrorSecondsAgo ?: Int.MAX_VALUE) < 300) Banner("Gemini error: ${t.gemini.lastError}", WarnAmber)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (chat.isEmpty()) item { Text("Nothing said yet. Say the wake word, or type below.", color = Brand.Muted, fontSize = 13.sp) }

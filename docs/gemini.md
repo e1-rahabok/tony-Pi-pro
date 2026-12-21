@@ -88,4 +88,4 @@ Limits count **per project**, not per key. A second key in the same project give
 | 402 | The credit is gone | Add credit |
 | 401 or 403 | The key is wrong, blocked, or not yet active | Check the key in AI Studio |
 
-E2 says when his voice is used up, and the app shows when it returns. He does **not** yet say when the credit is gone.
+E2 says when his voice is used up, and the app shows when it returns. He also says when the credit is gone (error 402), from a sentence saved on the robot while the credit still worked, and the app shows a red banner.

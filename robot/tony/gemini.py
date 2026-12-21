@@ -23,6 +23,7 @@ class Stats:
         self.last_error = ""
         self.last_error_at = 0.0
         self.quota_blocked = False
+        self.credit_gone = False        # error 402: the billing credit is used up, so nothing works until it is added
 STATS = Stats()
 
 def _key():
@@ -42,10 +43,11 @@ def generate(model, body, timeout=40):
     if r.status_code != 200:
         quota = r.status_code == 429
         STATS.quota_blocked = quota
-        msg = "HTTP %d%s" % (r.status_code, " (quota)" if quota else "")
+        STATS.credit_gone = r.status_code == 402
+        msg = "HTTP %d%s" % (r.status_code, " (quota)" if quota else " (credit)" if STATS.credit_gone else "")
         _fail(msg)
         raise GeminiError(msg)
-    STATS.quota_blocked = False
+    STATS.quota_blocked = STATS.credit_gone = False
     return r.json()
 
 def _fail(msg):
@@ -150,9 +152,10 @@ def _speech(model, part, voice):
                            headers={"x-goog-api-key": _key(), "Content-Type": "application/json"}) as r:
             if r.status_code != 200:
                 STATS.quota_blocked = r.status_code == 429
+                STATS.credit_gone = r.status_code == 402
                 _fail("HTTP %d" % r.status_code)
                 raise (SpeechLimit if r.status_code == 429 else GeminiError)("HTTP %d" % r.status_code)
-            STATS.quota_blocked = False
+            STATS.quota_blocked = STATS.credit_gone = False
             for line in r.iter_lines(chunk_size=4096):
                 if not line.startswith(b"data:"):
                     continue
