@@ -9,7 +9,7 @@ import time
 import urllib.request
 
 URL = os.environ.get("TONY_RPC", "http://127.0.0.1:9030/")
-LONGEST = float(sys.argv[1]) if len(sys.argv) > 1 else 60.0
+LONGEST = 60.0
 SETTLE = 1.0          # the control port answers a moment before the servos are ready
 
 
@@ -36,5 +36,5 @@ def wait(longest=LONGEST, settle=SETTLE, check=answers, sleep=time.sleep, clock=
 
 if __name__ == "__main__":
     t0 = time.monotonic()
-    ok = wait()
+    ok = wait(longest=float(sys.argv[1]) if len(sys.argv) > 1 else LONGEST)       # the argument is read only when run by name
     print("[start] the factory software %s after %.1f s" % ("answered" if ok else "did not answer", time.monotonic() - t0), flush=True)
