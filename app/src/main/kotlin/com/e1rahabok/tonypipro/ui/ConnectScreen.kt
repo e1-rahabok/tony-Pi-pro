@@ -163,7 +163,7 @@ private fun Header() {
 private fun DetectionCard(detected: Boolean, scanning: Boolean, lastSeen: Long?, host: String?, onTap: () -> Unit) {
     val looking = !detected && scanning && lastSeen == null
     val color = when { detected -> Brand.Mint; looking -> Brand.Cyan; else -> Brand.Amber }
-    val title = when { detected -> "E2 is on your Wi-Fi"; looking -> "Looking for E2\u2026"; else -> "E2 not detected" }
+    val title = when { detected -> "E2 is on this network"; looking -> "Looking for E2\u2026"; else -> "E2 not detected" }
     val detail = when {
         detected -> "Detected at ${FriendlyTime.clockTime(lastSeen ?: System.currentTimeMillis())}" + (host?.let { "  \u00B7  $it" } ?: "")
         looking -> "Searching the Wi-Fi"

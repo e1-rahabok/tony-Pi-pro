@@ -42,7 +42,7 @@ The app is optional. It is a dashboard. It is made for one phone, the Honor Magi
 
 | Screen or part | What it does | Status |
 |---|---|---|
-| **Connect screen** | A full-screen photo of the robot with glass panels on top. It scans for the robot every 12 seconds and says "E2 is on your Wi-Fi, detected at 8:31 am" or "not detected, last seen …". It also shows how the last session ended and how long it lasted. | Works on the phone (checked with a pretend robot) |
+| **Connect screen** | A full-screen photo of the robot with glass panels on top. It scans for the robot every 12 seconds and says "E2 is on this network, detected at 8:31 am" or "not detected, last seen …". It also shows how the last session ended and how long it lasted. | Works on the phone (checked with a pretend robot) |
 | **Dashboard** | Three things: the live camera, a health gauge (battery in % and minutes, Wi-Fi, CPU heat) and a chat that shows what E2 heard and what it said. | Works on the real robot |
 | **Type to E2** | A text box that keeps the keyboard open (an early bug closed it). | Works on the real robot |
 | **Real time or turn by turn** | A line above the chat says how he is talking, so you know how long to wait. | Built and tested on a laptop |

@@ -145,7 +145,7 @@ The app finds him on the phone's own network, as it does with the hotspot. A Blu
 
 ## What is not tested yet
 
-- Bluetooth tethering: the pairing, and how well the app finds E2 over it.
+- Bluetooth tethering: how smooth the camera picture is over the Bluetooth link. The pairing, the join, the app finding E2 and the app's status and chat calls all work in a test with no cable and no Wi-Fi.
 
 - The seeking has run on the real robot for the home network only. The repair (joined, but no address) has not run on a real failure. Both are also tested against a pretend `nmcli` on a laptop (the Wi-Fi tests in `robot/tests/test_tony.py`).
 - E2 does not leave a working network for a better network. If you bring him home while your phone hotspot is still on, he stays on the hotspot and uses your mobile data. Switch the hotspot off at home.
