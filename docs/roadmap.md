@@ -26,7 +26,7 @@ Priority is low, medium or high.
 | # | Item | Priority | Notes |
 |---|---|---|---|
 | R1 | **Measure the awake battery weights.** | Low | Needs one test with the robot, about 25 minutes (see below). Until then the estimate stays as it is. Movement while he talks may make it run a little high. |
-| R6 | **A sharper camera.** | Medium | Turn the lens to focus if it can turn, or replace the camera. |
+| R6 | **A sharper camera.** | Medium | Turn the lens barrel by hand while `python tools/focus_meter.py` shows the sharpness number. Stop at the highest number. If the lens cannot turn, replace the camera. |
 | R7 | **Turn his head further.** | Low | Change the limits in our motion patch (`robot-patches/tony-motion.py.txt`) and in `robot/tony/` (`motion.py`, `main.py`). |
 | R9 | **Timers and reminders.** "Remind me to call Ben at 3." | High | He waves and tells you when it is time. |
 | R10 | **Lists and quick notes.** "Add milk to my list." | High | He reads them back, and the app shows them. |
