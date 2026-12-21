@@ -519,6 +519,13 @@ class WifiLinkLogTests(unittest.TestCase):
         lines = [x for x in self.said() if "last look" in x]
         self.assertTrue(lines, self.said())
         self.assertIn("unit ...aa:aa, 2.4 GHz, -62 dBm, 72.2 Mbit/s", lines[0]); self.assertRegex(lines[0], r"last look \d+ s ago")
+    def test_an_old_look_is_not_written_as_if_it_were_current(self):
+        self.watch.step(0.0)
+        self.probe.inet = False; self.probe.gw_answers = False; self.nm.connected = False
+        self.probe.link_detail = lambda: None
+        for t in (100.0, 115.0): self.watch.step(t)
+        lines = [x for x in self.said() if "no Wi-Fi link" in x]
+        self.assertTrue(lines, self.said()); self.assertNotIn("dBm", lines[-1])
     def test_a_link_fine_line_is_written_every_five_minutes_only(self):
         with mock.patch("builtins.print") as pr:
             for t in range(0, 700, 15): self.watch.step(float(t))

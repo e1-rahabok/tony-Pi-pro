@@ -81,7 +81,12 @@ class Probe:
         import socket
         s = socket.socket()
         try:
-            s.settimeout(3); s.bind((source_ip, 0)); s.connect(("1.1.1.1", 443)); return True
+            s.settimeout(3)
+            try:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, config.WIFI_IFACE.encode())   # use the Wi-Fi route even when the phone's Bluetooth is the default
+            except (OSError, AttributeError):
+                pass
+            s.bind((source_ip, 0)); s.connect(("1.1.1.1", 443)); return True
         except OSError:
             return False
         finally:
@@ -455,6 +460,8 @@ class Watch(threading.Thread):
         if not self.last_link:
             return ""
         at, d = self.last_link
+        if self.now - at > 60:
+            return " [no Wi-Fi link for %d s]" % (self.now - at)     # an old look would say a signal that is no longer there
         return " [last look %d s ago: %s]" % (max(0, round(self.now - at)), self.describe(d))
 
     def _sample_link(self, now):
