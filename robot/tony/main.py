@@ -899,7 +899,7 @@ class Tony:
 
     def _turns(self, reply_window, lead):
         first = True
-        asked_again = False                 # he asks once to hear it again, never twice in a row
+        asked_again = reply_window          # he asks once to hear it again, never twice in a row. Not after his hello: a noise there is not a reply
         while not self.quit.is_set():
             self.state = "listening"
             # the first turn: be quick to give up (someone set off the wake word by accident); follow-ups: stay open longer

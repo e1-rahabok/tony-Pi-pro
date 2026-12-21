@@ -410,6 +410,12 @@ class ReplyWindowTests(unittest.TestCase):
         self.assertEqual(t.voice.listen.call_count, 2)           # the second failure ends it
         t.say.assert_called_once()
         self.assertIn("say it again", t.say.call_args[0][0])
+    def test_a_noise_after_his_hello_is_not_asked_about(self):
+        t = self.make([""])
+        t.voice.last_info = {"result": "recorded but no clear words"}
+        with mock.patch.object(config, "LIVE_ENABLED", True), mock.patch.object(tmain.wifi, "reachable", return_value=True):
+            t.converse(reply_window=True)
+        t.say.assert_not_called()
     def test_silence_is_not_asked_about(self):
         t = self.make([""])
         with mock.patch.object(tmain.wifi, "reachable", return_value=True):
