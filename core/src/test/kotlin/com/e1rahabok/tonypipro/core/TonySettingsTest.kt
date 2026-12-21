@@ -40,4 +40,13 @@ class TonySettingsTest {
         assertEquals(false, s.ok)
         assertEquals("I do not have that voice.", s.error)
     }
+
+    @Test
+    fun theBluetoothCardTellsInPlainWordsWhereThingsStand() {
+        assertEquals("No phone is paired.", TonyBluetoothJson.parse("""{"adapter":true}""").summary())
+        assertEquals("Pairing is open for 90 more seconds.", TonyBluetoothJson.parse("""{"adapter":true,"pairing_seconds":90}""").summary())
+        assertEquals("Online through My Phone over Bluetooth.", TonyBluetoothJson.parse("""{"adapter":true,"saved":true,"phone":"My Phone","active":true}""").summary())
+        assertTrue(TonyBluetoothJson.parse("""{"adapter":true,"saved":true,"phone":"My Phone"}""").summary().contains("only when no Wi-Fi works"))
+        assertEquals("Bluetooth is not ready on the robot.", TonyBluetoothJson.parse("""{"ok":false,"error":"x"}""").summary())
+    }
 }

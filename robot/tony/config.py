@@ -202,6 +202,10 @@ WIFI_OTHER_AFTER_NO_INTERNET = int(os.environ.get("TONY_WIFI_OTHER_NO_INTERNET",
 WIFI_OTHER_AFTER_NO_LINK = int(os.environ.get("TONY_WIFI_OTHER_NO_LINK", "60"))          # no address or router this long: the same
 WIFI_OTHER_RETRY_SECONDS = int(os.environ.get("TONY_WIFI_OTHER_RETRY", "180"))           # a network just tried is left alone this long
 WIFI_PRIORITY = {"home": 100, "phone": 50, "other": 10}                              # NetworkManager autoconnect-priority per kind
+BLUETOOTH_PAIR_SECONDS = int(os.environ.get("TONY_BLUETOOTH_PAIR_SECONDS", "120"))    # how long he accepts a pairing after the owner asks
+BLUETOOTH_ROUTE_METRIC = int(os.environ.get("TONY_BLUETOOTH_ROUTE_METRIC", "50"))     # lower than Wi-Fi, so traffic uses the phone when it is up
+BLUETOOTH_AFTER_SECONDS = int(os.environ.get("TONY_BLUETOOTH_AFTER", "60"))           # no working Wi-Fi this long (and no cable): try the phone
+BLUETOOTH_RETRY_SECONDS = int(os.environ.get("TONY_BLUETOOTH_RETRY", "90"))           # then not more often than this
 WIFI_NMCLI = os.environ.get("TONY_NMCLI", "sudo -n nmcli").split()
 
 # History: one small SQLite file on the robot (see docs/design.md, History).

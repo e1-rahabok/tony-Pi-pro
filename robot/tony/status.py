@@ -265,6 +265,39 @@ def build_app(tony):
         b = request.get_json(silent=True) or {}
         return wifi_reply(lambda: tony.wifi.forget(b.get("ssid", "")), "forgot Wi-Fi network %s" % str(b.get("ssid", ""))[:32])
 
+    # ---- Internet from the phone over Bluetooth (see bluetooth.py). The phone's address is never sent. ----
+    @app.route("/bluetooth")
+    def bluetooth_status():
+        return jsonify(tony.bluetooth.status())
+
+    @app.route("/bluetooth/pair", methods=["POST"])
+    def bluetooth_pair():
+        try:
+            tony.bluetooth.start_pairing()
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e))
+        tony.event("bluetooth", "pairing window opened from the app")
+        return jsonify(tony.bluetooth.status())
+
+    @app.route("/bluetooth/stop", methods=["POST"])
+    def bluetooth_stop():
+        tony.bluetooth.stop_pairing()
+        return jsonify(tony.bluetooth.status())
+
+    @app.route("/bluetooth/connect", methods=["POST"])
+    def bluetooth_connect():
+        import threading
+        if tony.bluetooth.saved_address() and not tony.bluetooth.connecting:
+            tony.event("bluetooth", "connecting from the app")
+            threading.Thread(target=tony.bluetooth.connect, daemon=True).start()   # it can take 45 seconds
+        return jsonify(tony.bluetooth.status())
+
+    @app.route("/bluetooth/forget", methods=["POST"])
+    def bluetooth_forget():
+        tony.bluetooth.forget()
+        tony.event("bluetooth", "the phone was forgotten")
+        return jsonify(tony.bluetooth.status())
+
     @app.route("/mute", methods=["POST"])
     def mute():
         on = bool((request.get_json(silent=True) or {}).get("muted", True))

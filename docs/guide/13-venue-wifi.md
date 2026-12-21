@@ -123,6 +123,18 @@ The robot then joins it anywhere when no home network is in range.
 
 If the hotspot does not work, plug in a network cable. That is the way back in.
 
+## Step 4: no Wi-Fi at all (Bluetooth from your phone)
+
+Some places have no Wi-Fi you can use, and your phone's hotspot may be off or out of reach. E2 can also take the internet from your phone over **Bluetooth**. Your phone shares its mobile data this way with **Bluetooth tethering**. You pair the phone once, at home:
+
+1. Open the app, then **Wi-Fi**. Find the **Bluetooth** card and tap **Pair my phone**. E2 now accepts a pairing for 2 minutes.
+2. On the phone, open **Settings**, then **Bluetooth**, and tap **E2** in the list of nearby devices. Accept the pairing on the phone.
+3. The card now shows the phone's name. The pairing is saved on the robot.
+
+To use it away from home, switch on **Bluetooth tethering** on the phone (in the hotspot settings). E2 uses it only when no saved Wi-Fi network works and no cable is plugged in. He tries after one minute, and again every 90 seconds. Wi-Fi and the phone hotspot always come first. When a Wi-Fi network works again, he closes the Bluetooth link. **Connect now** on the card tries it at once.
+
+The app finds him on the phone's own network, as it does with the hotspot. A Bluetooth link is slower than Wi-Fi. Talking and the camera picture work, but may lag.
+
 ## What does not work
 
 - **Hotel Wi-Fi with a web login page.** Some networks show a page that asks for a room number or a click. This is called a captive portal. The robot cannot open a web page, so the app has no screen for it. Use a phone hotspot. Or use a small travel router that you log in to once.
@@ -132,6 +144,8 @@ If the hotspot does not work, plug in a network cable. That is the way back in.
 - **Wi-Fi 6 and 7 names.** The robot's Wi-Fi chip is Wi-Fi 5. Save the plain 2.4 or 5 GHz name of your home network, not a Wi-Fi 7 name.
 
 ## What is not tested yet
+
+- Bluetooth tethering: the pairing, and how well the app finds E2 over it.
 
 - The seeking has run on the real robot for the home network only. The repair (joined, but no address) has not run on a real failure. Both are also tested against a pretend `nmcli` on a laptop (the Wi-Fi tests in `robot/tests/test_tony.py`).
 - E2 does not leave a working network for a better network. If you bring him home while your phone hotspot is still on, he stays on the hotspot and uses your mobile data. Switch the hotspot off at home.

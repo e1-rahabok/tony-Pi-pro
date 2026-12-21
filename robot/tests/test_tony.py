@@ -5,7 +5,7 @@ os.environ["TONY_DATA"] = tempfile.mkdtemp()
 os.environ["TONY_LIVE"] = "0"          # the turn-by-turn way, unless a test builds a live conversation itself
 os.environ["TONY_LOCATION"] = "0"        # nor the internet
 os.environ["TONY_HEY_E2"] = "0"          # no real microphone in tests
-from tony import volume, live, settings, battery, brain, charger, choreography, config, gemini, history as hist, memory, motion, photos, voice as voice_mod, wakephrase, where, wifi, main as tmain
+from tony import bluetooth, volume, live, settings, battery, brain, charger, choreography, config, gemini, history as hist, memory, motion, photos, voice as voice_mod, wakephrase, where, wifi, main as tmain
 
 _orig_tony_init = tmain.Tony.__init__
 def _fresh_init(self, *a, **k):
@@ -680,6 +680,108 @@ class SettingsAndMemoryTests(unittest.TestCase):
         with mock.patch.object(gemini, "chat", return_value="nothing"):
             self.t.brain.remember_chat([("grown-up", "hm"), ("E2", "hm")])
         self.assertEqual(len(self.t.memory.recent_chats()), 1)
+
+PHONE = ":".join(["aa"] * 6)          # a made-up Bluetooth address
+
+class FakeBtNm:
+    """A pretend nmcli for the Bluetooth profile: remembers the profile and answers the calls bluetooth.py makes."""
+    def __init__(self, has=False, active=False, up_rc=0):
+        self.has, self.active, self.up_rc, self.calls = has, active, up_rc, []
+    def __call__(self, args, timeout):
+        a = list(args); self.calls.append(a)
+        if a[:1] == ["-t"]: a = a[1:]
+        if a[:3] == ["-f", "NAME,TYPE", "con"]: return 0, ("Phone_Bluetooth:bluetooth\n" if self.has else "Home:802-11-wireless\n"), ""
+        if a[:3] == ["-f", "NAME,TYPE,ACTIVE"]: return 0, ("Phone_Bluetooth:bluetooth:%s\n" % ("yes" if self.active else "no") if self.has else ""), ""
+        if a[:2] == ["-g", "bluetooth.bdaddr"]: return 0, PHONE.replace(":", "\\:") + "\n", ""
+        if a[:2] == ["con", "add"]: self.has = True; return 0, "", ""
+        if a[:2] == ["con", "delete"]: self.has = False; return 0, "", ""
+        if a[:2] == ["con", "up"]: self.active = self.up_rc == 0; return self.up_rc, "", "Error: no Bluetooth device"
+        if a[:2] == ["con", "down"]: self.active = False; return 0, "", ""
+        return 0, "", ""
+
+class FakeCtl:
+    def __init__(self, ready=True): self.ready, self.calls = ready, []
+    def __call__(self, args, timeout=10):
+        self.calls.append(list(args))
+        if args == ["show"]: return 0, "Controller\n\tPowered: %s\n" % ("yes" if self.ready else "no")
+        if args[:1] == ["info"]: return 0, "Device %s\n\tAlias: My Phone\n" % PHONE
+        return 0, ""
+
+class FakeProc:
+    """A pretend bluetoothctl: gives out the lines it is told to, records what it is sent, and waits (like the real one) until it is ended."""
+    def __init__(self, lines): 
+        self.sent = []; self._lines = list(lines); self._end = threading.Event()
+        self.stdin = mock.Mock(); self.stdin.write = lambda t: self.sent.append(t.strip()); self.stdin.flush = lambda: None
+        self.stdout = self._gen()
+    def _gen(self):
+        for l in self._lines:
+            time.sleep(0.05); yield l + "\n"
+        self._end.wait(10)
+    def terminate(self): self._end.set()
+
+class BluetoothTests(unittest.TestCase):
+    def make(self, lines=(), has=False, ready=True, up_rc=0):
+        self.nm = FakeBtNm(has=has, up_rc=up_rc); self.ctl = FakeCtl(ready); self.proc = FakeProc(lines)
+        self.w = wifi.Wifi(run=self.nm); b = bluetooth.Bluetooth(self.w, ctl=self.ctl, spawn=lambda: self.proc); b.settle = 0.0; return b
+    def wait_done(self, b, limit=5.0):
+        t = time.time()
+        while b.pairing_left() and time.time() - t < limit: time.sleep(0.05)
+    def test_a_phone_that_pairs_is_trusted_and_saved_as_a_network_profile(self):
+        b = self.make(["[NEW] Device %s My Phone" % PHONE, "Authorize service (yes/no):", "[CHG] Device %s Paired: yes" % PHONE])
+        b.start_pairing(5); self.wait_done(b)
+        for cmd in ("agent off", "agent NoInputNoOutput", "discoverable on", "yes", "trust " + PHONE, "discoverable off", "pairable off"):
+            self.assertIn(cmd, self.proc.sent)
+        add = [c for c in self.nm.calls if c[:2] == ["con", "add"]][0]
+        self.assertIn("panu", add); self.assertIn(PHONE, add); self.assertEqual(add[add.index("connection.autoconnect") + 1], "no")
+        st = b.status(); self.assertTrue(st["saved"]); self.assertEqual(st["phone"], "My Phone"); self.assertNotIn(PHONE, str(st))
+        self.assertEqual(st["pairing_seconds"], 0)
+    def test_no_phone_in_the_window_saves_nothing_and_closes_the_window(self):
+        b = self.make([]); b.start_pairing(1); self.assertGreater(b.pairing_left(), -1)
+        self.wait_done(b); self.assertEqual(b.pairing_left(), 0)
+        self.assertFalse(b.status()["saved"]); self.assertIn("No phone paired", b.note)
+        self.assertIn("discoverable off", self.proc.sent)
+    def test_pairing_is_refused_when_the_adapter_is_not_ready(self):
+        b = self.make(ready=False)
+        with self.assertRaises(ValueError): b.start_pairing(5)
+    def test_connect_says_what_to_check_when_it_fails_and_needs_a_phone(self):
+        b = self.make(has=False); self.assertEqual(b.connect(), (False, "No phone is paired yet."))
+        b = self.make(has=True, up_rc=1); ok, text = b.connect(); self.assertFalse(ok); self.assertIn("Bluetooth tethering", text)
+        b = self.make(has=True); ok, text = b.connect(); self.assertTrue(ok); self.assertIn("My Phone", text)
+    def test_forget_removes_the_profile_and_the_pairing(self):
+        b = self.make(has=True); b.forget()
+        self.assertFalse(self.nm.has); self.assertIn(["remove", PHONE], self.ctl.calls)
+
+class FakeBt:
+    def __init__(self): self.saved = True; self.up = False; self.connects = 0; self.closed = 0; self.ok = False
+    def saved_address(self): return PHONE if self.saved else ""
+    def active(self): return self.up
+    def connect(self): self.connects += 1; self.up = self.ok; return self.ok, "Connected." if self.ok else "Could not connect."
+    def disconnect(self): self.closed += 1; self.up = False
+
+class WifiBluetoothTests(unittest.TestCase):
+    """With no Wi-Fi that works and no cable, he tries the phone's Bluetooth. Wi-Fi and the hotspot come first."""
+    def setUp(self):
+        self.nm = FakeNm(connected=False); self.probe = FakeProbe(); self.w = wifi.Wifi(run=self.nm, probe=self.probe)
+        self.t = mock.Mock(); self.t.quit = threading.Event(); self.t.state = "idle"; self.t.presenting = False
+        self.bt = FakeBt(); self.watch = wifi.Watch(self.t, self.w, self.bt)
+    def run_for(self, start, stop):
+        t = start
+        while t <= stop: self.watch.step(t); t += 5.0
+    def test_he_tries_the_phone_after_a_minute_and_then_not_more_often_than_every_90_seconds(self):
+        self.run_for(0, 55); self.assertEqual(self.bt.connects, 0)
+        self.run_for(60, 70); self.assertEqual(self.bt.connects, 1)
+        self.run_for(75, 145); self.assertEqual(self.bt.connects, 1)
+        self.run_for(150, 160); self.assertEqual(self.bt.connects, 2)
+    def test_never_with_a_cable_or_without_a_paired_phone(self):
+        self.nm.wired = True; self.run_for(0, 200); self.assertEqual(self.bt.connects, 0)
+        self.nm.wired = False; self.bt.saved = False; self.run_for(205, 400); self.assertEqual(self.bt.connects, 0)
+    def test_while_the_phone_carries_the_internet_he_does_not_complain_and_he_closes_it_when_wifi_returns(self):
+        self.bt.up = True
+        with mock.patch.object(wifi, "reachable", return_value=True):
+            self.run_for(0, 200)
+            self.t.voice.speak_offline.assert_not_called(); self.assertEqual(self.bt.connects, 0)
+            self.nm.connected = True; self.nm.active = "Home"; self.run_for(205, 260)
+        self.assertEqual(self.bt.closed, 1)
 
 class VolumeTests(unittest.TestCase):
     def setUp(self):

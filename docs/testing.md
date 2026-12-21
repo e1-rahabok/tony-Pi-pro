@@ -67,7 +67,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 269 tests
+### E2's program (Python): 277 tests
 
 ```
 python robot/tests/test_tony.py
@@ -94,6 +94,8 @@ Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versi
 | History, History wiring | 22 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
 | Live conversation | 10 | His voice and character are sent, a turn is played and written down, asked movements are done, stop ends at once, the wake word cuts him off, and with no connection the turn-by-turn way is used, the words heard are written as he starts to answer, a stock refusal starts a fresh conversation |
 | Wi-Fi link log | 5 | Every Wi-Fi line in the log says the unit, band, signal and speed of a moment before, a "link fine" line is written every 5 minutes only, and nothing changes without the detail |
+| Bluetooth | 5 | A phone that pairs is trusted and saved as a profile (its address never leaves the robot), a window with no phone saves nothing and closes, a connect failure says what to check |
+| Wi-Fi with Bluetooth | 3 | He tries the phone after a minute and not more often than every 90 seconds, never with a cable or without a paired phone, and says nothing about Wi-Fi while the phone carries the internet |
 | Volume | 4 | The level is read from and set on the speaker's mixer with the right command, only whole numbers from 10 to 100 are accepted, a change is saved and put back at start, and he says a sentence only when idle, awake and not muted |
 | Start-up speed | 4 | E2 stops waiting for the factory software as soon as it answers, never waits for ever, and writes his hello while he waves (and says a plain one if Gemini fails) |
 | Settings and memory | 4 | Bad settings are refused, presenting mode goes on and off, one sentence is kept from a chat |
@@ -113,7 +115,7 @@ Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versi
 | Brain, Memory, Photos | 8 | The character prompt, who is remembered, a failed upload keeps the photo |
 | Flow | 15 | A whole conversation, muting, "stop", battery warnings, the 20 % shutdown, no shutdown while charging, typed text, the status feed |
 
-### The app's logic (Kotlin): 77 tests
+### The app's logic (Kotlin): 78 tests
 
 ```
 ./gradlew :core:test

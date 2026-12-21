@@ -415,9 +415,14 @@ class Watch(threading.Thread):
     "Internet reached" failing alone never causes a re-join of the same network: a hotel may need a web-page login."""
     LINK_FAILS = ("seen", "joined", "address_given", "gateway_reached")
 
-    def __init__(self, tony, wifi):
+    def __init__(self, tony, wifi, bluetooth=None):
         super().__init__(daemon=True)
-        self.tony, self.wifi = tony, wifi
+        self.tony, self.wifi, self.bluetooth = tony, wifi, bluetooth
+        self.next_bt = 0.0             # the phone's Bluetooth is tried at most this often
+        self.next_bt_look = 0.0
+        self.bt_up = False             # the phone's Bluetooth network carries the internet now
+        self.bt_said = False
+        self.bt_last = ""
         self.down_since = None
         self.bad_since = None          # (failed step, since when)
         self.told = False
@@ -478,6 +483,8 @@ class Watch(threading.Thread):
         failed = s["failed"]
         if s["mode"] == "client":
             self._sample_link(now)
+        if self._by_bluetooth(now, failed):
+            return
         if deep and failed not in ("seen", "joined", "address_given") and not w.wired_up() and self._stronger(now):
             return
         if failed != self.last_failed:
@@ -511,6 +518,8 @@ class Watch(threading.Thread):
                 "internet_reached": config.WIFI_OTHER_AFTER_NO_INTERNET}.get(failed)
         if wait is not None and lasted >= wait and self._try_other(now):
             return
+        if self.bluetooth is not None and now - self.down_since >= config.BLUETOOTH_AFTER_SECONDS and now >= self.next_bt and self._try_bluetooth(now):
+            return
         again = self.told and now - self.told_at >= config.WIFI_HELP_REPEAT_SECONDS and getattr(self.tony, "presenting", False) is not True
         if now - self.down_since >= config.WIFI_HELP_SECONDS and (not self.told or again):
             if not self.told:
@@ -520,6 +529,50 @@ class Watch(threading.Thread):
                 self.tony.voice.speak_offline(SAY_NO_INTERNET if failed == "internet_reached" else SAY_NO_WIFI)
             except Exception:
                 pass
+
+    def _by_bluetooth(self, now, failed):
+        """True while the phone's Bluetooth network carries the internet. Then Wi-Fi trouble is neither repaired nor spoken about,
+        a saved Wi-Fi network that appears is still joined, and when Wi-Fi works again the Bluetooth link is closed."""
+        bt = self.bluetooth
+        if bt is None:
+            return False
+        if now >= self.next_bt_look:
+            self.next_bt_look = now + 10
+            self.bt_up = bt.active() and reachable()
+        if not self.bt_up:
+            self.bt_said = False
+            return False
+        if not self.bt_said:
+            self.bt_said = True
+            self._say("Online through the phone's Bluetooth.")
+        self.down_since = self.bad_since = None
+        self.told = False
+        if failed in ("seen", "joined"):
+            self._seek(now)
+        elif not failed:
+            self._say("Wi-Fi works again. Closing the Bluetooth link.")
+            bt.disconnect()
+            self.bt_up, self.bt_said = False, False
+        return True
+
+    def _try_bluetooth(self, now):
+        """No Wi-Fi works and there is no cable: join the phone's Bluetooth network, if a phone is paired. True when it is up."""
+        bt = self.bluetooth
+        self.next_bt = now + config.BLUETOOTH_RETRY_SECONDS
+        if not bt.saved_address():
+            return False
+        if self.last_bt_say(now):
+            self._say("No Wi-Fi works. Trying the phone's Bluetooth.")
+        ok, sentence = bt.connect()
+        if sentence != self.bt_last:
+            self.bt_last = sentence
+            self._say(sentence)
+        self.next_bt_look = 0.0
+        self.next_probe = 0.0
+        return ok
+
+    def last_bt_say(self, now):
+        return now - getattr(self, "_bt_told", -1e9) >= 300 and not setattr(self, "_bt_told", now)
 
     def _keep_phrases(self, now):
         """While the internet works, save the sentences he needs when it does not."""
@@ -636,6 +689,8 @@ class Watch(threading.Thread):
 
     def run(self):
         try:
+            if self.bluetooth is not None:
+                self.bluetooth.lock_down()
             self.wifi.prepare()
         except Exception as e:
             print("[wifi] prepare error: %s" % e, flush=True)

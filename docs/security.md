@@ -30,6 +30,8 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 
 ### What anyone on the same network can do
 
+- Open E2's **Bluetooth pairing window** (`POST /bluetooth/pair`). For 2 minutes, a phone in range can pair with him, and a pairing gives it his network link. Outside that window nobody can pair. Whoever pairs can only share its own internet with him. A person on the network could also use `POST /bluetooth/forget` to remove the owner's phone.
+
 - Send **shutdown or restart** (`POST /shutdown`, or the power commands on port 9030). Powering the robot off from a distance cannot be undone from here.
 - Make it **move**: the factory action commands and servo commands work without a login. E2's own commands check the robot's state first (a tilt stops movement, a low battery refuses the dance), but the factory ones do not. Anyone could also send a repeat count of `0`, which the factory software treats as "loop for ever".
 - **Change its Wi-Fi settings, and possibly take full control of it**, through a factory service on port 9026 (see [issues.md](issues.md), S1).

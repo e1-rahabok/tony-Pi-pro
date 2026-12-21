@@ -108,6 +108,19 @@ class TonyClient(
     /** Switches in the background. The robot may leave the network for about 30 seconds. */
     fun wifiUse(ssid: String): WifiReply = TonyWifiJson.parseReply(request("POST", "/wifi/use", wifiBody(ssid, null)))
 
+    /** The Bluetooth link to the owner's phone. */
+    fun bluetooth(): BluetoothInfo = TonyBluetoothJson.parse(request("GET", "/bluetooth", null))
+
+    /** Opens a short window in which the phone can pair. */
+    fun bluetoothPair(): BluetoothInfo = TonyBluetoothJson.parse(request("POST", "/bluetooth/pair", "{}", acceptRefusal = true))
+
+    fun bluetoothStop(): BluetoothInfo = TonyBluetoothJson.parse(request("POST", "/bluetooth/stop", "{}"))
+
+    /** Starts joining the phone's network. It takes up to 45 seconds, so poll [bluetooth]. */
+    fun bluetoothConnect(): BluetoothInfo = TonyBluetoothJson.parse(request("POST", "/bluetooth/connect", "{}"))
+
+    fun bluetoothForget(): BluetoothInfo = TonyBluetoothJson.parse(request("POST", "/bluetooth/forget", "{}"))
+
     fun wifiForget(ssid: String): WifiReply = TonyWifiJson.parseReply(request("POST", "/wifi/forget", wifiBody(ssid, null)))
 
     private fun wifiBody(ssid: String, password: String?, kind: WifiKind? = null): String {

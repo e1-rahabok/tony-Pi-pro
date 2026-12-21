@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.e1rahabok.tonypipro.RobotSession
+import com.e1rahabok.tonypipro.core.BluetoothInfo
 import com.e1rahabok.tonypipro.core.WifiInfo
 import com.e1rahabok.tonypipro.core.WifiKind
 import com.e1rahabok.tonypipro.core.WifiLink
@@ -49,6 +50,8 @@ fun WifiScreen(session: RobotSession, onBack: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     var forgetName by remember { mutableStateOf<String?>(null) }
     var joinNet by remember { mutableStateOf<WifiNetwork?>(null) }
+    var bt by remember { mutableStateOf<BluetoothInfo?>(null) }
+    var forgetPhone by remember { mutableStateOf(false) }
 
     /** Runs [block] off the main thread. Shows one plain message if the robot cannot be reached. */
     fun <T> call(block: (com.e1rahabok.tonypipro.core.TonyClient) -> T, onResult: (T) -> Unit) {
@@ -72,7 +75,17 @@ fun WifiScreen(session: RobotSession, onBack: () -> Unit) {
         if (reply.ok) { message = ok; problem = null } else { problem = reply.error.ifBlank { "E2 did not accept that." } }
     }
 
-    LaunchedEffect(Unit) { refresh(); rescan() }
+    fun btCall(block: (com.e1rahabok.tonypipro.core.TonyClient) -> BluetoothInfo) =
+        call(block) { r -> bt = r; if (!r.ok) problem = r.error.ifBlank { "E2 did not accept that." } }
+
+    LaunchedEffect(Unit) { refresh(); rescan(); btCall { it.bluetooth() } }
+    // While pairing or connecting, look again every 2 seconds, so the card follows what E2 does.
+    LaunchedEffect(bt?.pairing_seconds?.let { it > 0 }, bt?.connecting) {
+        while (bt?.let { it.pairing_seconds > 0 || it.connecting } == true) {
+            kotlinx.coroutines.delay(2000)
+            btCall { it.bluetooth() }
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val wide = maxWidth >= 600.dp
@@ -95,6 +108,15 @@ fun WifiScreen(session: RobotSession, onBack: () -> Unit) {
                     onKind = { name, kind -> call({ it.wifiKind(name, kind) }) { r -> after(r, "\"$name\" is now: ${kind.label}."); if (r.ok) refresh() } },
                 )
             }
+            val bluetooth = @Composable {
+                BluetoothCard(
+                    bt, busy > 0,
+                    onPair = { btCall { it.bluetoothPair() } },
+                    onCancel = { btCall { it.bluetoothStop() } },
+                    onConnect = { btCall { it.bluetoothConnect() } },
+                    onForget = { forgetPhone = true },
+                )
+            }
             val nearby = @Composable {
                 NearbyCard(scan, info, busy > 0, onScan = { rescan() }, onPick = { joinNet = it })
             }
@@ -106,15 +128,25 @@ fun WifiScreen(session: RobotSession, onBack: () -> Unit) {
                         now(); help()
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        saved(); nearby()
+                        saved(); bluetooth(); nearby()
                     }
                 }
             } else {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    now(); saved(); nearby(); help()
+                    now(); saved(); bluetooth(); nearby(); help()
                 }
             }
         }
+    }
+
+    if (forgetPhone) {
+        AlertDialog(
+            onDismissRequest = { forgetPhone = false },
+            title = { Text("Forget the phone?") },
+            text = { Text("E2 will no longer use this phone's Bluetooth. You can pair it again later.") },
+            confirmButton = { TextButton(onClick = { forgetPhone = false; btCall { it.bluetoothForget() } }) { Text("Forget") } },
+            dismissButton = { TextButton(onClick = { forgetPhone = false }) { Text("Cancel") } },
+        )
     }
 
     forgetName?.let { name ->
@@ -229,6 +261,34 @@ private fun SavedCard(info: WifiInfo?, busy: Boolean, onUse: (String) -> Unit, o
                     SoftButton("Use", onClick = { onUse(s.name) }, enabled = !s.active && !busy, height = 30.dp)
                     SoftButton("Forget", onClick = { onForget(s.name) }, enabled = !busy, color = Brand.Coral, height = 30.dp)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BluetoothCard(info: BluetoothInfo?, busy: Boolean, onPair: () -> Unit, onCancel: () -> Unit, onConnect: () -> Unit, onForget: () -> Unit) {
+    GlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("BLUETOOTH, FOR PLACES WITH NO WI-FI")
+            if (info == null) { Text("Reading...", color = Brand.Muted, fontSize = 13.sp); return@Column }
+            Text(info.summary(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (info.pairing_seconds > 0) {
+                Text("On the phone: open Settings, then Bluetooth, tap \"E2\" and accept. Then turn on Bluetooth tethering (in the hotspot settings).", fontSize = 12.sp, color = Brand.Muted)
+            }
+            if (info.note.isNotBlank()) Text(info.note, fontSize = 12.sp, color = Brand.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    info.pairing_seconds > 0 -> SoftButton("Cancel", onClick = onCancel, height = 30.dp)
+                    info.saved -> {
+                        SoftButton("Connect now", onClick = onConnect, enabled = !info.active && !info.connecting && !busy, height = 30.dp)
+                        SoftButton("Forget", onClick = onForget, enabled = !busy, color = Brand.Coral, height = 30.dp)
+                    }
+                    else -> SoftButton("Pair my phone", onClick = onPair, enabled = info.adapter && !busy, height = 30.dp)
+                }
+            }
+            if (!info.saved && info.pairing_seconds == 0) {
+                Text("Do this once, with the phone next to E2. He accepts a pairing for 2 minutes only.", fontSize = 11.sp, color = Brand.Muted)
             }
         }
     }

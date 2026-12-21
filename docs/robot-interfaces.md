@@ -174,6 +174,8 @@ E2 serves a small web API next to the factory ports. Like them it has no authent
 | `POST /mute` | `{"muted": true}` | Mutes or unmutes the voice |
 | `POST /wake` | none | Wakes E2 from sleep |
 | `POST /listen` | none | Starts a conversation, like a wake word. 409 if E2 is busy |
+| `GET /bluetooth` | `adapter`, `saved`, `phone` (the name only), `active`, `pairing_seconds`, `connecting`, `note` |
+| `POST /bluetooth/pair` · `/bluetooth/stop` · `/bluetooth/connect` · `/bluetooth/forget` | Opens the 2-minute pairing window, ends it, starts joining the phone (it takes up to 45 seconds, so read `GET /bluetooth`), or forgets the phone. Each answers with the same fields as `GET /bluetooth` |
 | `POST /settings` | any of the names in `GET /settings` | Changes them. `pitch` is 0.8 to 1.4. `volume` is a whole number from 10 to 100. `character` is up to 4000 characters. 400 for a bad value |
 | `POST /dance` | `{"name": "wave"}` | Runs one dance once. The names are in `dance.list` in `/status`. Answers `ok: false` with a reason when E2 will not. `POST /stop` ends it |
 | `POST /ask` | `{"text": "..."}` | A typed message, up to 300 characters, handled like speech. 409 if E2 is busy, 400 if empty |

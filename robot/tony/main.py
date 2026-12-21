@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 import requests
-from . import battery, charger, config, gemini, history as hist, settings, wifi
+from . import battery, bluetooth, charger, config, gemini, history as hist, settings, wifi
 from .live import Live
 from .brain import Brain, time_of_day, trim_words, written
 from .camera import Camera
@@ -37,6 +37,7 @@ class Tony:
         self.camera = Camera()
         self.photos = Photos()
         self.wifi = wifi.Wifi()
+        self.bluetooth = bluetooth.Bluetooth(self.wifi)
         self.brain = Brain(self.memory)
         self.brain.where = Where()
         self.default_character = self.brain.character
@@ -1033,7 +1034,7 @@ class Tony:
         except Exception as e:
             self.event("error", "face recognition off: %s" % e)
         threading.Thread(target=self.monitor_loop, daemon=True).start()
-        wifi.Watch(self, self.wifi).start()
+        wifi.Watch(self, self.wifi, self.bluetooth).start()
         from .status import serve
         threading.Thread(target=serve, args=(self,), daemon=True).start()
         time.sleep(3)
