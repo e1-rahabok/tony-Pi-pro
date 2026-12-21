@@ -43,7 +43,7 @@ stateDiagram-v2
     getting_up --> greeting
     greeting: greeting (looks, waves, speaks)
     greeting --> waiting
-    waiting --> listening: wake word
+    waiting --> listening: wake word, or speech within 15 seconds of his hello
     listening --> thinking
     thinking --> speaking
     speaking --> listening: follow-up within 30 s
@@ -81,6 +81,7 @@ stateDiagram-v2
 ### Speaking
 
 - He speaks at wake-up, after the wake word, and when asked. He does not interrupt.
+- **A reply to his hello needs no wake word.** After the wake-up hello he listens for 15 seconds (`TONY_GREETING_REPLY_SECONDS`, 0 turns it off). Until someone speaks, only the loudness of the room is watched. Nothing is recorded or sent. Then the chat goes on turn by turn, and he knows what he just said. If nobody answers he says nothing and waits for the wake word.
 - His character is a three-year-old **super genius with Google as his brain**. When chatting he sounds like a child: tiny sentences, small words, simple jokes, play-acting. When asked a real question, or to explain something, he answers it correctly in simple words, always short (two or three sentences, then "Want more?"), searching Google first when that helps (`TONY_SEARCH=0` turns searching off). He never mocks people. The text is in [`robot/tony/character.txt`](../robot/tony/character.txt), so you can change it without changing code.
 - **His voice** is Gemini's youthful voice "Leda", told to speak like a three-year-old and raised a little in pitch (`TONY_TTS_VOICE`, `TONY_TTS_STYLE`, `TONY_TTS_PITCH`). Google refuses to design a child's voice from a description. He laughs in real sounds ("Hee hee!"): the live voice reads sound marks such as "giggle" out as words, so he writes none. The sound plays as it arrives, so it starts about a second after the reply is written.
 - **Translator.** He says things in other languages, tells you in English what was said, and can interpret between two people until you ask him to stop.

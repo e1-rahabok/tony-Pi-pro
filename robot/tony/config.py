@@ -37,6 +37,7 @@ ASR_SILENCE_SECONDS = float(os.environ.get("ASR_SILENCE_DURATION", "1.6"))   # a
 ASR_MAX_WAIT = 8.0
 # After the wake word the conversation stays open: follow-up questions need no wake word. He waits this long for the
 # next thing you say (listening locally; nothing goes to Gemini until speech starts) before closing the conversation.
+GREETING_REPLY_SECONDS = float(os.environ.get("TONY_GREETING_REPLY_SECONDS", "15"))   # after his hello he listens this long for a reply, no wake word (0 = off)
 CONVERSATION_FOLLOWUP_SECONDS = float(os.environ.get("TONY_FOLLOWUP_SECONDS", "30"))
 # 2026-12-16: after the wake chime E2 used to "hear" the tail of his own chime, close the recording after a second of
 # silence, get nothing from Gemini and end the conversation before the owner had spoken. So: ignore the first moments

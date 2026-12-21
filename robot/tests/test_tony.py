@@ -376,6 +376,37 @@ class MotorVoltageBatteryTests(unittest.TestCase):
         self.assertEqual(t.ledger.percent(), before)
 
 
+class ReplyWindowTests(unittest.TestCase):
+    """After his hello he listens for a reply without a wake word, and says nothing if nobody answers."""
+    def make(self, heard):
+        t = tmain.Tony(); t.motion = mock.Mock(); t.camera = mock.Mock()
+        t.voice = mock.Mock(); t.voice.last_info = {"result": "no speech started"}
+        t.voice.listen.side_effect = list(heard)
+        t.last_said = "Good morning! What are you up to?"
+        t.say = mock.Mock(); t.start_thinking = t.stop_thinking = t.your_turn = lambda: None
+        t.remember_later = mock.Mock()
+        return t
+    def test_nobody_answers_and_nothing_is_said_or_remembered(self):
+        t = self.make([""])
+        with mock.patch.object(config, "LIVE_ENABLED", True), mock.patch.object(tmain.wifi, "reachable", return_value=True):
+            t.converse(reply_window=True)
+        t.voice.listen.assert_called_once_with(config.GREETING_REPLY_SECONDS)
+        t.voice.chime.assert_not_called(); t.say.assert_not_called()
+        self.assertEqual(t.remember_later.call_args[0][0], [])
+        self.assertEqual(t.talk_mode, "")
+    def test_a_reply_is_answered_with_his_hello_in_mind_and_only_the_chat_is_kept(self):
+        t = self.make(["I am fine", ""])
+        t.handle = mock.Mock(side_effect=lambda text: (t.brain.history.append(("user", text)), t.brain.history.append(("model", "Yay!")), True)[2])
+        with mock.patch.object(config, "LIVE_ENABLED", True), mock.patch.object(tmain.wifi, "reachable", return_value=True):
+            t.converse(reply_window=True)
+        t.voice.chime.assert_not_called()
+        self.assertEqual(t.voice.listen.call_args_list[1][0][0], config.CONVERSATION_FOLLOWUP_SECONDS)
+        self.assertEqual(t.remember_later.call_args[0][0], [("grown-up", "I am fine"), ("E2", "Yay!")])
+    def test_the_hello_opens_the_window_once_and_zero_seconds_switches_it_off(self):
+        self.assertFalse(tmain.Tony().reply_window_pending)
+        self.assertGreater(config.GREETING_REPLY_SECONDS, 0)
+
+
 class TalkModeTests(unittest.TestCase):
     def test_the_status_says_how_he_is_talking(self):
         t = tmain.Tony(); t.motion = mock.Mock(disabled_until=0, last_gesture="", last_error="", last_cue="")
@@ -388,7 +419,7 @@ class TalkModeTests(unittest.TestCase):
 
     def test_the_mode_is_cleared_when_the_conversation_ends_even_on_an_error(self):
         t = tmain.Tony()
-        def broken():
+        def broken(reply_window=False):
             t.talk_mode = "real time"; raise RuntimeError("boom")
         t._converse = broken
         with self.assertRaises(RuntimeError):
@@ -908,7 +939,7 @@ class HeyE2Tests(unittest.TestCase):
         with mock.patch.object(config, "HEY_E2_ENABLED", False): self.assertFalse(self.ear.heard())
         self.stream.close.assert_called_once()
     def test_a_broken_model_is_reported_and_not_tried_again_at_once(self):
-        def broken(): self.opened += 1; raise OSError("no model")
+        def broken(reply_window=False): self.opened += 1; raise OSError("no model")
         self.ear._open = broken
         self.assertFalse(self.ear.heard()); self.assertFalse(self.ear.heard())
         self.assertEqual((self.opened, self.ear.problem), (1, "no model"))

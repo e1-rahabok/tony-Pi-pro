@@ -97,7 +97,7 @@ These steps are for **turn by turn**. In a live conversation there is no separat
 | **live conversation** or **real time** | Your voice goes to Gemini as you speak. The answer starts about a second after you stop. |
 | **turn by turn** | E2 records until you pause, sends it, then plays the answer. Typed messages work this way. |
 | **cut in** | Stop him while he talks, by saying "Hello Hiwonder". |
-| **wake word** | A phrase that wakes him. There are two: "Hello Hiwonder" and "Hey E2". |
+| **wake word** | A phrase that wakes him. There are two: "Hello Hiwonder" and "Hey E2". Right after his wake-up hello, a reply needs no wake word for 15 seconds. |
 | **voice used up** | Both speech models reached their daily limit. He cannot make new sentences. |
 | **saved sentence** | A sentence kept on the robot as sound, so he can say it without new speech. |
 | **weak access point** | -70 dBm or weaker. |

@@ -48,6 +48,7 @@ class Tony:
         self.last_said = ""
         self.listen_asked = threading.Event()    # POST /listen: start a conversation as the wake word would
         self.last_wake = 0.0
+        self.reply_window_pending = False        # set after the hello: the main loop then listens for a reply
         self.volts = None
         self.volt_history = []
         self.tracker = battery.Tracker()
@@ -806,22 +807,35 @@ class Tony:
             self.say("My battery was low when I last slept. Did you charge me? Please say: I am charged.", quiet_ok=True)
         self.last_wake = time.monotonic()
         self.state = "idle"
+        self.reply_window_pending = config.GREETING_REPLY_SECONDS > 0
 
-    def converse(self):
+    def converse(self, reply_window=False):
         try:
-            self._converse()
+            self._converse(reply_window)
         finally:
             self.talk_mode = ""
 
-    def _converse(self):
+    def _converse(self, reply_window=False):
+        """reply_window: he has just said hello and listens for GREETING_REPLY_SECONDS without a wake word. Only the room's
+        loudness is watched until someone speaks, so nothing leaves the robot before that. It is turn by turn: the
+        real-time call would need the first words, and those are gone while it opens."""
         self.wake_from_sleep()
         self.state = "listening"
         self.last_wake = time.monotonic()
-        self.event("wake", "wake word heard")
-        self.voice.shut_up()
+        lead = []
+        if reply_window:
+            self.event("listen", "listening for a reply to my hello (%d s)" % config.GREETING_REPLY_SECONDS)
+        else:
+            self.event("wake", "wake word heard")
+            self.voice.shut_up()
         self.voice.phrase.close()             # the conversation needs the microphone
-        self.voice.chime()
-        if config.LIVE_ENABLED:
+        if not reply_window:
+            self.voice.chime()
+        if reply_window:
+            self.brain.reset()                # so that his answer knows what he just said
+            self.brain.history = [("user", "(You have just woken up and said hello.)"), ("model", self.last_said or "Hello!")]
+            lead = list(self.brain.history)       # the history is cut to its newest turns, so he is told apart by identity
+        if config.LIVE_ENABLED and not reply_window:
             threading.Thread(target=self.identify, daemon=True).start()
             live = Live(self)
             self.state = "listening"
@@ -843,14 +857,19 @@ class Tony:
                 return
         self.talk_mode = "turn by turn"
         # Start listening at once. Face recognition takes seconds, and doing it first made Tony deaf to the first words.
-        threading.Thread(target=self.identify, daemon=True).start()
-        self.brain.reset()
+        if not reply_window:
+            threading.Thread(target=self.identify, daemon=True).start()
+            self.brain.reset()
         first = True
         while not self.quit.is_set():
             self.state = "listening"
             # the first turn: be quick to give up (someone set off the wake word by accident); follow-ups: stay open longer
-            self.your_turn()
-            text = self.voice.listen(None if first else config.CONVERSATION_FOLLOWUP_SECONDS)
+            if not (first and reply_window):
+                self.your_turn()
+            wait = None if first else config.CONVERSATION_FOLLOWUP_SECONDS
+            if first and reply_window:
+                wait = config.GREETING_REPLY_SECONDS
+            text = self.voice.listen(wait)
             first = False
             if not text:
                 if not wifi.reachable():
@@ -870,7 +889,7 @@ class Tony:
             self.stop_thinking()
             if not more:
                 break
-        self.remember_later([("grown-up" if role == "user" else "E2", t) for role, t in self.brain.history])
+        self.remember_later([("grown-up" if role == "user" else "E2", t) for role, t in self.brain.history if (role, t) not in lead])
         self.state = "idle"
 
     def handle(self, text):
@@ -976,6 +995,12 @@ class Tony:
             if (config.SLEEP_ENABLED and not self.asleep and self.state == "idle"
                     and time.monotonic() - self.last_activity > config.SLEEP_AFTER_SECONDS):
                 self.go_to_sleep()
+            if self.reply_window_pending:
+                self.reply_window_pending = False
+                if not (self.asleep or self.fallen or self.voice.muted or self.shutting_down):
+                    self.converse(reply_window=True)
+                    next_fidget = time.monotonic() + random.uniform(config.FIDGET_MIN_SECONDS, config.FIDGET_MAX_SECONDS)
+                continue
             if self.voice.wait_for_wake(1.0) or self.listen_asked.is_set():
                 self.listen_asked.clear()
                 self.converse()

@@ -100,7 +100,7 @@ Then do the real test:
 3. Turn on the power switch.
 4. Wait about 90 seconds.
 
-It should get up, look around and say hello, with no phone.
+It should get up, look around and say hello, with no phone. Answer his hello within 15 seconds and he listens, with no wake word. After that, say a wake word.
 
 ## Change who he is, from the app
 
