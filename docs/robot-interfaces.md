@@ -164,7 +164,7 @@ E2 serves a small web API next to the factory ports. Like them it has no authent
 | `GET /snapshot.jpg`, `GET /video` | One camera picture, or an MJPEG stream |
 | `GET /wifi` | The network in use, signal, address, saved networks with their kind, the last switch, and `link`: the five Wi-Fi steps and a summary |
 | `GET /wifi/scan` | Nearby networks (takes about 6 seconds) |
-| `GET /settings` | The switches (`presenting`, `live`, `steps`, `hey_e2`), `voice`, `pitch`, `style`, the list of `voices`, and the `character` text |
+| `GET /settings` | The switches (`presenting`, `live`, `steps`, `hey_e2`), `voice`, `pitch`, `volume` (the speaker level now, with `volume_min` and `volume_max`), `style`, the list of `voices`, and the `character` text |
 
 **Commands**
 
@@ -174,7 +174,7 @@ E2 serves a small web API next to the factory ports. Like them it has no authent
 | `POST /mute` | `{"muted": true}` | Mutes or unmutes the voice |
 | `POST /wake` | none | Wakes E2 from sleep |
 | `POST /listen` | none | Starts a conversation, like a wake word. 409 if E2 is busy |
-| `POST /settings` | any of the names in `GET /settings` | Changes them. `pitch` is 0.8 to 1.4. `character` is up to 4000 characters. 400 for a bad value |
+| `POST /settings` | any of the names in `GET /settings` | Changes them. `pitch` is 0.8 to 1.4. `volume` is a whole number from 10 to 100. `character` is up to 4000 characters. 400 for a bad value |
 | `POST /dance` | `{"name": "wave"}` | Runs one dance once. The names are in `dance.list` in `/status`. Answers `ok: false` with a reason when E2 will not. `POST /stop` ends it |
 | `POST /ask` | `{"text": "..."}` | A typed message, up to 300 characters, handled like speech. 409 if E2 is busy, 400 if empty |
 | `POST /getup` | none | Starts a get-up and returns at once (see below) |

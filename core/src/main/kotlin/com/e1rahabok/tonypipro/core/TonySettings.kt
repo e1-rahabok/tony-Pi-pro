@@ -15,6 +15,9 @@ data class TonySettings(
     val hey_e2: Boolean = true,
     val voice: String = "",
     val pitch: Double = 1.0,
+    val volume: Int = 0,
+    val volume_min: Int = 10,
+    val volume_max: Int = 100,
     val voices: List<String> = emptyList(),
     val character: String = "",
     val character_changed: Boolean = false,
@@ -38,6 +41,7 @@ object TonySettingsJson {
         builtInCharacter: Boolean = false,
         steps: Boolean? = null,
         heyE2: Boolean? = null,
+        volume: Int? = null,
     ): String {
         val body = buildMap {
             presenting?.let { put("presenting", JsonPrimitive(it)) }
@@ -46,6 +50,7 @@ object TonySettingsJson {
             steps?.let { put("steps", JsonPrimitive(it)) }
             voice?.let { put("voice", JsonPrimitive(it)) }
             pitch?.let { put("pitch", JsonPrimitive(it)) }
+            volume?.let { put("volume", JsonPrimitive(it)) }
             if (builtInCharacter) put("character", JsonNull) else character?.let { put("character", JsonPrimitive(it)) }
         }
         return JsonObject(body).toString()

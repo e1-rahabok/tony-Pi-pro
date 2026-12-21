@@ -5,7 +5,7 @@ import queue
 import threading
 import time
 from flask import Flask, Response, jsonify, request
-from . import config, gemini, history as hist, settings
+from . import config, gemini, history as hist, settings, volume
 
 def build_app(tony):
     app = Flask("tony-status")
@@ -130,7 +130,8 @@ def build_app(tony):
         data = settings.load()
         return {"presenting": tony.presenting, "live": config.LIVE_ENABLED, "steps": config.STEPS_ENABLED, "hey_e2": config.HEY_E2_ENABLED, "voice": config.TTS_VOICE, "pitch": config.TTS_PITCH,
                 "style": config.TTS_STYLE, "voices": list(settings.VOICES), "character": data.get("character") or tony.default_character,
-                "character_changed": "character" in data, "max_character": settings.MAX_CHARACTER}
+                "character_changed": "character" in data, "max_character": settings.MAX_CHARACTER,
+                "volume": volume.get() or 0, "volume_min": volume.MIN, "volume_max": volume.MAX}
 
     @app.route("/settings", methods=["GET"])
     def get_settings():
@@ -145,6 +146,9 @@ def build_app(tony):
             tony.change_settings(body)
         except ValueError as e:
             return jsonify(ok=False, error=str(e)), 400
+        if "volume" in body and tony.state == "idle" and not tony.asleep and not tony.voice.muted:
+            import threading           # a short sentence, so the person hears the new level at once
+            threading.Thread(target=tony.say, args=("Is this loud enough?",), daemon=True).start()
         return jsonify(ok=True, **settings_view())
 
     # ---- Wi-Fi at different venues (see wifi.py). A password is passed to nmcli and never logged or sent back. ----

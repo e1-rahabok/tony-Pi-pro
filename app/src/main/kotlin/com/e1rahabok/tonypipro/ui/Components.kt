@@ -156,12 +156,12 @@ fun GlowButton(
 
 /** A quiet secondary action: an outlined pill. */
 @Composable
-fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Brand.Cyan, height: Dp = 36.dp, textSize: TextUnit = 13.sp) {
+fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Brand.Cyan, height: Dp = 36.dp, textSize: TextUnit = 13.sp, padding: Dp = 16.dp) {
     val shape = RoundedCornerShape(50)
     val c = if (enabled) color else Brand.Muted.copy(alpha = 0.5f)
     Box(
         modifier.height(height).clip(shape).background(c.copy(alpha = 0.10f)).border(1.dp, c.copy(alpha = 0.5f), shape)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp),
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = padding),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = c, fontWeight = FontWeight.Bold, fontSize = textSize, maxLines = 1) }
 }

@@ -76,7 +76,8 @@ stateDiagram-v2
 - **Facts about the owner.** A few lines can be kept in `owner.txt` on the robot. They go to Gemini with every conversation.
 - **Longest conversation.** A live conversation ends after 10 minutes at most.
 - **Presenting mode** ("presenting mode" or "show time"; "playtime" ends it): one short sentence, no jokes unless asked, only his head moves, no fidgets, and the conversation closes after 10 quiet seconds.
-- **Settings** (`robot/tony/settings.py`): character text, voice, pitch, live voice and presenting mode can be changed with `POST /settings` without a new install. The app's **Character** screen does this, and the chat shows E2's errors as small lines.
+- **Volume** (`robot/tony/volume.py`): the level of E2's speaker, 10 to 100 percent. It is the sound card's own mixer control, so it changes his voice, live voice and every sound at once. It is saved in the settings and set again when E2 starts. After a change from the app he says a short sentence, unless he is busy, asleep or muted.
+- **Settings** (`robot/tony/settings.py`): character text, voice, pitch, volume, live voice and presenting mode can be changed with `POST /settings` without a new install. The app's **Character** screen does this, and the chat shows E2's errors as small lines.
 
 ### Speaking
 
@@ -141,6 +142,7 @@ The pack can run flat or the switch can be flipped at any time. So:
 ### History
 
 - E2 keeps its own history in one file on the robot (`history.db`), so runs without a phone are recorded too.
+- Every 10 seconds, while E2 is on Wi-Fi, he looks at his radio link: which mesh unit (the end of its address), the band, the signal in dBm and the speed. Each `[wifi]` line in the log ends with the last look, and a `[wifi] link fine` line is written every 5 minutes. This lets a drop be compared with the signal and the unit before it.
 - Once a minute it saves the battery, CPU use and heat, memory, free disk, Wi-Fi signal and the Gemini counts. The Gemini counts do not include live conversation. It also saves every line it hears and says, and the start and end of each run with how it ended.
 - Samples are kept 30 days, then become one summary per day. Chat and events are kept 90 days.
 - The file holds conversations. It stays on the robot and is never put in the repository. **Delete the history** in the app, or `POST /history/clear`, removes it.
@@ -160,6 +162,7 @@ The pack can run flat or the switch can be flipped at any time. So:
 |---|---|
 | **Connect** | A full-screen photo of the robot with panels on top. It looks for E2 every 2 seconds while he is not found, and every 12 seconds once he is. The first pass broadcasts. The second pass also sends a direct message to every address of the network, which gets through a phone hotspot where a broadcast is dropped. It says when he was detected. It also shows how the last session ended. |
 | **Dashboard** | Three parts: the live camera (small, 4:3), a health panel (battery in % and minutes, state, Wi-Fi, CPU heat, Gemini calls, camera, **Charged** and **Set voltage**), and the Gemini chat with what E2 heard and said. The chat has a line that says real time or turn by turn, **Mute** and **Wake**, a **Dance** button and a box to type to E2. A yellow line at the top shows while his voice is used up. |
+| **Volume** | A button at the top of the dashboard. A window with a slider (10 to 100 percent) and three quick buttons: Soft, Normal and Loud. Each change is sent when you let go, and E2 says a short sentence at the new level. On a narrow screen the buttons are tighter and the "Control open" pill is a dot. |
 | **Character** | Presenting mode, little steps, "Hey E2", live voice, voice, pitch and the text that describes who he is. |
 | **Wi-Fi** | The five steps with a tick, cross or dot. The network in use. Saved networks with a kind (home, phone hotspot, other). Nearby networks, and a form to add one. |
 | **Health** | Opens when you tap the health panel. Six sections: Battery, CPU and memory, Wi-Fi, Services, Gemini and Runs. Charts for this run, 24 hours, 7 days or 30 days, with touch to read a value. The Battery section shows the drain per hour and the time left for four kinds of use (asleep, idle, chatting, moving a lot). The Services section lists the factory software, E2, the network and clock services and the sound server, and names the other services that run. Runs is a table of earlier runs, newest first, with a heading for each day: start time, how long, battery, chat lines, Gemini, highest CPU temperature and how it ended. Tap a run to read its chat. The app keeps a saved copy, so you can read it when E2 is off ("Saved health and history" on the Connect screen). |

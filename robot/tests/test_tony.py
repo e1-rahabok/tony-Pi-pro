@@ -5,7 +5,7 @@ os.environ["TONY_DATA"] = tempfile.mkdtemp()
 os.environ["TONY_LIVE"] = "0"          # the turn-by-turn way, unless a test builds a live conversation itself
 os.environ["TONY_LOCATION"] = "0"        # nor the internet
 os.environ["TONY_HEY_E2"] = "0"          # no real microphone in tests
-from tony import live, settings, battery, brain, charger, choreography, config, gemini, history as hist, memory, motion, photos, voice as voice_mod, wakephrase, where, wifi, main as tmain
+from tony import volume, live, settings, battery, brain, charger, choreography, config, gemini, history as hist, memory, motion, photos, voice as voice_mod, wakephrase, where, wifi, main as tmain
 
 _orig_tony_init = tmain.Tony.__init__
 def _fresh_init(self, *a, **k):
@@ -498,6 +498,42 @@ class TalkModeTests(unittest.TestCase):
         self.assertEqual(t.talk_mode, "")
 
 
+AP1, AP2 = ":".join(["aa"] * 6), ":".join(["bb"] * 6)   # made-up access point addresses
+
+class WifiLinkLogTests(unittest.TestCase):
+    """Every Wi-Fi line in the log says which unit, band and signal he had a moment before, and good moments are written too."""
+    def setUp(self):
+        self.nm = FakeNm(); self.probe = FakeProbe(); self.w = wifi.Wifi(run=self.nm, probe=self.probe)
+        self.t = mock.Mock(); self.t.quit = threading.Event(); self.t.state = "idle"; self.t.presenting = False
+        self.watch = wifi.Watch(self.t, self.w)
+        self.probe.link_detail = lambda: {"ap": AP1, "name": "Net", "dbm": -62, "mhz": 2437, "mbit": 72.2}
+    def said(self): return [c.args[1] for c in self.t.event.call_args_list if c.args[0] == "wifi"]
+    def test_the_description_names_unit_band_signal_and_rate(self):
+        self.assertEqual(wifi.Watch.describe({"ap": AP1, "mhz": 2437, "dbm": -62, "mbit": 72.2}), "unit ...aa:aa, 2.4 GHz, -62 dBm, 72.2 Mbit/s")
+        self.assertEqual(wifi.Watch.describe({"ap": AP2, "mhz": 5785, "dbm": -77, "mbit": None}), "unit ...bb:bb, 5 GHz, -77 dBm")
+        self.assertEqual(wifi.Watch.describe({"ap": AP2, "mhz": None, "dbm": -77, "mbit": None}), "unit ...bb:bb, -77 dBm")
+    def test_an_event_carries_the_last_look_at_the_link(self):
+        self.watch.step(0.0)                                          # joined and fine: one look
+        self.probe.inet = False; self.probe.gw_answers = False       # then the traffic stops
+        for t in (20.0, 35.0, 50.0, 65.0): self.watch.step(t)
+        lines = [x for x in self.said() if "last look" in x]
+        self.assertTrue(lines, self.said())
+        self.assertIn("unit ...aa:aa, 2.4 GHz, -62 dBm, 72.2 Mbit/s", lines[0]); self.assertRegex(lines[0], r"last look \d+ s ago")
+    def test_a_link_fine_line_is_written_every_five_minutes_only(self):
+        with mock.patch("builtins.print") as pr:
+            for t in range(0, 700, 15): self.watch.step(float(t))
+        fine = [c for c in pr.call_args_list if c.args and "[wifi] link fine" in str(c.args[0])]
+        self.assertEqual(len(fine), 3)                               # at 0, 300 and 600 s
+    def test_a_probe_without_the_detail_changes_nothing(self):
+        del self.probe.link_detail
+        self.watch.step(0.0); self.watch.step(20.0)
+        self.assertFalse([x for x in self.said() if "last look" in x])
+    def test_the_detail_is_read_from_iw_link(self):
+        p = wifi.Probe(); a = ":".join(["aa"] * 6)
+        p._iw = lambda *x: "Connected to %s (on wlan0)\n\tSSID: Net\n\tfreq: 5785\n\tsignal: -61 dBm\n\ttx bitrate: 433.3 MBit/s\n" % a
+        self.assertEqual(p.link_detail(), {"ap": a, "name": "Net", "dbm": -61, "mhz": 5785, "mbit": 433.3})
+        p._iw = lambda *x: "Not connected.\n"; self.assertIsNone(p.link_detail())
+
 class WeakAccessPointTests(unittest.TestCase):
     """On a weak access point with a much stronger one in range, he moves to it, and never in the middle of a talk."""
     def setUp(self):
@@ -644,6 +680,52 @@ class SettingsAndMemoryTests(unittest.TestCase):
         with mock.patch.object(gemini, "chat", return_value="nothing"):
             self.t.brain.remember_chat([("grown-up", "hm"), ("E2", "hm")])
         self.assertEqual(len(self.t.memory.recent_chats()), 1)
+
+class VolumeTests(unittest.TestCase):
+    def setUp(self):
+        try: os.remove(settings.path())
+        except OSError: pass
+        self.addCleanup(lambda: (os.path.exists(settings.path()) and os.remove(settings.path()), settings.apply()))
+    def test_the_level_is_read_from_the_mixer_and_set_with_the_right_command(self):
+        out = "Simple mixer control 'Speaker',0\n  Mono:\n  Front Left: Playback 806 [80%] [-12.63dB] [on]\n"
+        self.assertEqual(volume.get(run=lambda a: (0, out)), 80)
+        self.assertIsNone(volume.get(run=lambda a: (1, "")))
+        seen = []
+        self.assertTrue(volume.set(55, run=lambda a: (seen.append(a) or (0, ""))))
+        self.assertEqual(seen, [["-q", "-c", "2", "sset", "Speaker", "55%"]])
+        self.assertFalse(volume.set(55, run=lambda a: (1, "")))
+    def test_only_whole_numbers_from_10_to_100_are_accepted(self):
+        for bad in (9, 101, 0, -5, 55.5, "60", True, None):
+            with self.assertRaises(ValueError): settings.check({"volume": bad})
+            with self.assertRaises(ValueError): volume.set(bad)
+        for good in (10, 55, 100):
+            self.assertEqual(settings.check({"volume": good}), {"volume": good})
+    def test_the_app_sets_the_volume_and_it_is_kept_and_applied_at_start(self):
+        from tony import status
+        t = tmain.Tony(); t.voice = FakeVoice(); t.motion = mock.Mock(); t.state = "idle"; t.say = mock.Mock()
+        c = status.build_app(t).test_client()
+        with mock.patch.object(volume, "set", return_value=True) as s, mock.patch.object(volume, "get", return_value=60):
+            r = c.post("/settings", json={"volume": 60}).get_json()
+            self.assertTrue(r["ok"]); self.assertEqual(r["volume"], 60); self.assertEqual((r["volume_min"], r["volume_max"]), (10, 100))
+            s.assert_called_with(60)
+            for _ in range(50):
+                if t.say.called: break
+                time.sleep(0.02)
+            t.say.assert_called_once()                              # he says a short sentence so the person hears it
+            self.assertEqual(settings.load()["volume"], 60)
+            s.reset_mock(); settings.apply()                        # a restart puts the saved level back
+            s.assert_called_with(60)
+        self.assertEqual(c.post("/settings", json={"volume": 5}).status_code, 400)
+    def test_no_sentence_while_asleep_muted_or_busy(self):
+        from tony import status
+        for what in ("busy", "asleep", "muted"):
+            t = tmain.Tony(); t.voice = FakeVoice(); t.motion = mock.Mock(); t.state = "idle"; t.say = mock.Mock()
+            if what == "busy": t.state = "listening"
+            if what == "asleep": t.asleep = True
+            if what == "muted": t.voice.muted = True
+            with mock.patch.object(volume, "set", return_value=True):
+                status.build_app(t).test_client().post("/settings", json={"volume": 70})
+            time.sleep(0.1); t.say.assert_not_called()
 
 class PhotoTests(unittest.TestCase):
     def test_not_signed_in_keeps_local_copy(self):

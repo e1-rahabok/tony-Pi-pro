@@ -99,6 +99,16 @@ class Probe:
         ap, name, dbm = re.search(r"Connected to ([0-9a-f:]{17})", out), re.search(r"SSID: (.+)", out), re.search(r"signal: (-?\d+)", out)
         return (ap.group(1), name.group(1).strip(), int(dbm.group(1))) if ap and name and dbm else None
 
+    def link_detail(self):
+        """What the radio link is like now, for the log: {"ap", "name", "dbm", "mhz", "mbit"}, or None when he is not joined."""
+        out = self._iw("link")
+        ap, name, dbm = re.search(r"Connected to ([0-9a-f:]{17})", out), re.search(r"SSID: (.+)", out), re.search(r"signal: (-?\d+)", out)
+        if not (ap and name and dbm):
+            return None
+        mhz, rate = re.search(r"freq: (\d+)", out), re.search(r"tx bitrate: ([\d.]+)", out)
+        return {"ap": ap.group(1), "name": name.group(1).strip(), "dbm": int(dbm.group(1)),
+                "mhz": int(mhz.group(1)) if mhz else None, "mbit": float(rate.group(1)) if rate else None}
+
     def scan(self):
         """Every access point of the last scan: (address, network name, signal in dBm)."""
         found = []
@@ -424,20 +434,50 @@ class Watch(threading.Thread):
         self.next_keep = 0.0
         self.weak_since = None
         self.next_weak = 0.0
+        self.last_link = None          # (when, link_detail()): the last look at the radio link, written next to every Wi-Fi event
+        self.next_sample = 0.0
+        self.next_good = 0.0
+        self.now = 0.0
+
+    @staticmethod
+    def describe(d):
+        """"unit ...aa:01, 2.4 GHz, -45 dBm, 72 Mbit/s": the end of the access point's address names the mesh unit."""
+        band = "" if not d.get("mhz") else ", 2.4 GHz" if d["mhz"] < 3000 else ", 5 GHz"
+        rate = "" if not d.get("mbit") else ", %g Mbit/s" % d["mbit"]
+        return "unit ...%s%s, %d dBm%s" % (d["ap"][-5:], band, d["dbm"], rate)
+
+    def _link_note(self):
+        if not self.last_link:
+            return ""
+        at, d = self.last_link
+        return " [last look %d s ago: %s]" % (max(0, round(self.now - at)), self.describe(d))
+
+    def _sample_link(self, now):
+        """Look at the radio link now and then (one cheap iw call), and write a "link fine" line now and then."""
+        look = getattr(self.wifi.probe, "link_detail", None)
+        if look is None or now < self.next_sample:
+            return
+        self.next_sample = now + config.WIFI_SAMPLE_SECONDS
+        d = look()
+        if d:
+            self.last_link = (now, d)
 
     def _say(self, text):
-        self.tony.event("wifi", text)
+        self.tony.event("wifi", text + self._link_note())
 
     def step(self, now):
         w = self.wifi
         if w.switching:
             self.down_since = self.bad_since = None
             return
+        self.now = now
         deep = now >= self.next_probe
         if deep:
             self.next_probe = now + config.WIFI_PROBE_SECONDS
         s = w.steps(deep=deep)
         failed = s["failed"]
+        if s["mode"] == "client":
+            self._sample_link(now)
         if deep and failed not in ("seen", "joined", "address_given") and not w.wired_up() and self._stronger(now):
             return
         if failed != self.last_failed:
@@ -447,6 +487,9 @@ class Watch(threading.Thread):
         if not failed:
             self.down_since = self.bad_since = None
             self.gave_up_said = self.told = False
+            if self.last_link and now >= self.next_good:
+                self.next_good = now + config.WIFI_LOG_GOOD_SECONDS
+                print("[wifi] link fine: %s" % self.describe(self.last_link[1]), flush=True)       # for comparing with the bad moments
             if s["steps"][-1]["ok"]:
                 self._keep_phrases(now)
             return

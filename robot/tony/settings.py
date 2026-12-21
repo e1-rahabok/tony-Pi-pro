@@ -1,7 +1,7 @@
 """What the owner can change from the app without a new install: saved in E2's data folder, on top of config.py."""
 import json
 import os
-from . import config
+from . import config, volume
 
 # Google's prebuilt voices that the app may offer.
 VOICES = ("Leda", "Puck", "Zephyr", "Aoede", "Kore", "Fenrir", "Laomedeia", "Autonoe", "Achird", "Sadachbia", "Charon", "Orus")
@@ -28,6 +28,11 @@ def apply(data=None):
     data = load() if data is None else data
     for key, name in _KEYS.items():
         setattr(config, name, data.get(key, _DEFAULTS[name]))
+    if "volume" in data:                                  # no saved choice: the sound card keeps the level it has
+        try:
+            volume.set(data["volume"])
+        except ValueError:
+            pass
     return data
 
 
@@ -50,6 +55,10 @@ def check(changes):
                 out[key] = value.strip()
             else:
                 raise ValueError("That text is too long.")
+        elif key == "volume":
+            if isinstance(value, bool) or not isinstance(value, int) or not volume.MIN <= value <= volume.MAX:
+                raise ValueError("The volume must be a whole number from %d to %d." % (volume.MIN, volume.MAX))
+            out[key] = value
         elif key in ("presenting", "live", "steps", "hey_e2"):
             if not isinstance(value, bool):
                 raise ValueError("%s is on or off." % key)

@@ -94,12 +94,14 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
     var pendingPower by rememberSaveable { mutableStateOf<String?>(null) }
     var criticalPrompt by rememberSaveable { mutableStateOf(false) }
     var showModes by rememberSaveable { mutableStateOf(false) }
+    var showVolume by rememberSaveable { mutableStateOf(false) }
+    if (showVolume) VolumeDialog(session, onClose = { showVolume = false })
 
     LaunchedEffect(shownBattery?.level) { if (shownBattery?.level == BatteryLevel.CRITICAL) criticalPrompt = true }
 
     val header = @Composable {
         Column {
-            Header(robot, onWifi = onWifi, onPersonality = onPersonality, onPower = { pendingPower = it.name }, onDisconnect = { session.disconnect() })
+            Header(robot, onWifi = onWifi, onPersonality = onPersonality, onVolume = { showVolume = true }, onPower = { pendingPower = it.name }, onDisconnect = { session.disconnect() })
             tony?.gemini?.voiceNotice(ZoneId.systemDefault())?.let { Box(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) { Banner(it, WarnAmber) } }
         }
     }
@@ -247,8 +249,11 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
 
 /** One slim row: the gradient wordmark, the robot's name, a live pill, and the power menu. */
 @Composable
-private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPersonality: () -> Unit, onPower: (PowerAction) -> Unit, onDisconnect: () -> Unit) {
+private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPersonality: () -> Unit, onVolume: () -> Unit, onPower: (PowerAction) -> Unit, onDisconnect: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val narrow = maxWidth < 520.dp                       // a phone held upright: the pill shrinks to a dot and the buttons to less padding
+    val pad = if (narrow) 10.dp else 16.dp
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         GradientText("E2", fontSize = 30.sp, spacing = (-1).sp)
         Spacer(Modifier.width(10.dp))
@@ -256,14 +261,16 @@ private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPersonality: () -> Un
             Text(robot.name ?: "Robot", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(robot.host, fontSize = 11.sp, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Pill("Control open", Brand.Mint, pulse = true)
+        if (narrow) LiveDot(Brand.Mint, true) else Pill("Control open", Brand.Mint, pulse = true)
         Spacer(Modifier.width(8.dp))
-        SoftButton("Character", onClick = onPersonality, height = 32.dp)
+        SoftButton("Volume", onClick = onVolume, height = 32.dp, padding = pad)
         Spacer(Modifier.width(6.dp))
-        SoftButton("Wi-Fi", onClick = onWifi, height = 32.dp)
+        SoftButton("Character", onClick = onPersonality, height = 32.dp, padding = pad)
+        Spacer(Modifier.width(6.dp))
+        SoftButton("Wi-Fi", onClick = onWifi, height = 32.dp, padding = pad)
         Spacer(Modifier.width(8.dp))
         Box {
-            SoftButton("Power", onClick = { menu = true }, height = 32.dp)
+            SoftButton("Power", onClick = { menu = true }, height = 32.dp, padding = pad)
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Get up") }, onClick = { menu = false; onPower(PowerAction.GET_UP) })
                 DropdownMenuItem(text = { Text("Restart robot") }, onClick = { menu = false; onPower(PowerAction.REBOOT) })
@@ -271,6 +278,7 @@ private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPersonality: () -> Un
                 DropdownMenuItem(text = { Text("Disconnect") }, onClick = { menu = false; onDisconnect() })
             }
         }
+    }
     }
 }
 

@@ -20,6 +20,16 @@ class TonySettingsTest {
     }
 
     @Test
+    fun theVolumeIsSentAsAWholeNumberAndReadBack() {
+        assertEquals("""{"volume":55}""", TonySettingsJson.changes(volume = 55))
+        val s = TonySettingsJson.parse("""{"volume":80,"volume_min":10,"volume_max":100}""")
+        assertEquals(80, s.volume)
+        assertEquals(10, s.volume_min)
+        assertEquals(100, s.volume_max)
+        assertEquals(0, TonySettingsJson.parse("""{"ok":true}""").volume)   // an older E2 does not know the volume
+    }
+
+    @Test
     fun goingBackToTheBuiltInCharacterSendsNull() {
         assertEquals("""{"character":null}""", TonySettingsJson.changes(character = "ignored", builtInCharacter = true))
     }
