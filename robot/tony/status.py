@@ -55,6 +55,15 @@ def build_app(tony):
                         subscribers.remove(q)
         return Response(gen(), mimetype="text/event-stream")
 
+    @app.route("/sharpness")
+    def sharpness():
+        """For setting the lens by hand: a number that rises as the picture gets sharper. Opening it counts as activity, so
+        he does not fall asleep (and switch the camera off) while someone turns the lens."""
+        if tony.asleep:
+            tony.wake_from_sleep()
+        s = tony.camera.sharpness() if tony.camera else None
+        return jsonify({"sharpness": None if s is None else round(s, 1)})
+
     @app.route("/snapshot.jpg")
     def snapshot():
         j = tony.camera.jpeg() if tony.camera else None

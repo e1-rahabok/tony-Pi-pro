@@ -15,6 +15,12 @@ class TonyClient(
 ) {
     fun status(): TonyStatus = TonyJson.parseStatus(request("GET", "/status", null))
 
+    /** How sharp the camera picture is now (higher is sharper), or null while there is no picture. For turning the lens by hand. */
+    fun sharpness(): Double? {
+        val reply = kotlinx.serialization.json.Json.parseToJsonElement(request("GET", "/sharpness", null, readTimeoutMs = 2000)) as kotlinx.serialization.json.JsonObject
+        return (reply["sharpness"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+    }
+
     fun transcript(count: Int = 20): List<TonyLine> = TonyJson.parseTranscript(request("GET", "/transcript?n=$count", null))
 
     fun stop() {

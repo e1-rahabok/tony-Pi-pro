@@ -160,6 +160,7 @@ E2 serves a small web API next to the factory ports. Like them it has no authent
 | `GET /sessions/<id>/chat` | What E2 heard and said in one run |
 | `GET /services` | 19 named services in three groups (`e2`: E2 and the factory software, `network`: network, clock and remote access, `sound`): running or not, since when, restarts, and whether they start at boot. Also `others`: the names of the other services that run, the system numbers, and the history file's size |
 | `GET /events` | Server-sent events |
+| `GET /sharpness` | `{"sharpness": 212.5}`: how sharp the middle of the camera picture is (higher is sharper), or `null` without a picture. Also wakes him, so the camera stays on while the lens is turned. The app's Focus button polls it four times a second |
 | `GET /snapshot.jpg`, `GET /video` | One camera picture, or an MJPEG stream |
 | `GET /wifi` | The network in use, signal, address, saved networks with their kind, the last switch, and `link`: the five Wi-Fi steps and a summary |
 | `GET /wifi/scan` | Nearby networks (takes about 6 seconds) |

@@ -420,6 +420,17 @@ class ReplyWindowTests(unittest.TestCase):
         self.assertGreater(config.GREETING_REPLY_SECONDS, 0)
 
 
+class SharpnessRouteTests(unittest.TestCase):
+    def test_it_gives_a_number_wakes_him_and_says_null_without_a_picture(self):
+        from tony import status
+        t = tmain.Tony(); t.camera = mock.Mock(); t.camera.sharpness.return_value = 212.46; t.asleep = True; t.wake_from_sleep = mock.Mock()
+        c = status.build_app(t).test_client()
+        self.assertEqual(c.get("/sharpness").get_json(), {"sharpness": 212.5})
+        t.wake_from_sleep.assert_called_once()
+        t.camera.sharpness.return_value = None
+        self.assertEqual(c.get("/sharpness").get_json(), {"sharpness": None})
+
+
 class AttentionAndCreditTests(unittest.TestCase):
     def tony(self):
         t = tmain.Tony(); t.motion = mock.Mock(); t.camera = mock.Mock(); t.faces = mock.Mock(); t.voice = mock.Mock()

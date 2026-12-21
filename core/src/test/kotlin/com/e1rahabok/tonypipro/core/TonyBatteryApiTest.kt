@@ -71,4 +71,12 @@ class TonyBatteryApiTest {
         assertEquals("/battery/charged", c.url.path); assertEquals("POST", c.requestMethod)
         assertEquals("{}", c.sent.toString())
     }
+
+    @Test
+    fun sharpnessIsReadAndNullWithoutAPicture() {
+        val seen = mutableListOf<Fake>()
+        assertEquals(212.5, client("""{"sharpness":212.5}""", seen).sharpness())
+        assertNull(client("""{"sharpness":null}""", seen).sharpness())
+        assertTrue(seen[0].url.path == "/sharpness")
+    }
 }

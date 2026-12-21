@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -301,6 +302,39 @@ private fun CameraPane(session: RobotSession, asleep: Boolean, modifier: Modifie
         if (label != null) Text(label, color = Brand.Muted, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
         if (status == VideoStatus.LIVE) {
             Pill("LIVE", Brand.Coral, pulse = true, modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
+        }
+        FocusHelper(session, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** A button on the camera picture. Open, it shows how sharp the picture is, four times a second, so the lens can be turned by hand. */
+@Composable
+private fun BoxScope.FocusHelper(session: RobotSession, panelModifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    var score by remember { mutableStateOf<Double?>(null) }
+    var best by remember { mutableStateOf(0.0) }
+    LaunchedEffect(open) {
+        if (!open) return@LaunchedEffect
+        score = null; best = 0.0
+        while (true) {
+            val s = runCatching { session.tonyWifi { it.sharpness() } }.getOrNull()
+            score = s
+            if (s != null && s > best) best = s
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    Pill(if (open) "Close focus" else "Focus", Brand.Cyan, dot = false,
+        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clickable { open = !open })
+    if (open) {
+        Column(panelModifier.fillMaxWidth().background(Color(0xCC000000)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val s = score
+            Text(if (s == null) "Waiting for a picture…" else "Sharpness ${"%.0f".format(s)}   best ${"%.0f".format(best)}",
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            LinearProgressIndicator(progress = { if (s == null || best <= 0.0) 0f else (s / best).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(10.dp), color = GoodGreen)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Turn the lens a little at a time. Stop at the highest number.", color = Brand.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text("Reset best", color = Brand.Cyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { best = 0.0 })
+            }
         }
     }
 }

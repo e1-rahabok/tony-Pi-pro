@@ -60,6 +60,16 @@ class Camera:
                 return None
             return self.frame_bgr.copy()
 
+    def sharpness(self):
+        """How sharp the middle of the newest picture is (variance of its Laplacian; higher is sharper), or None. Used to set the
+        lens by hand: the lens has no software focus. The same measure is in tools/focus_meter.py."""
+        f = self.frame()
+        if f is None or self.cv2 is None:
+            return None
+        g = self.cv2.cvtColor(f, self.cv2.COLOR_BGR2GRAY)
+        h, w = g.shape
+        return float(self.cv2.Laplacian(g[h // 4: 3 * h // 4, w // 4: 3 * w // 4], self.cv2.CV_64F).var())
+
     def jpeg(self, max_age=3.0):
         with self.lock:
             if self.jpeg_bytes is None or time.time() - self.frame_time > max_age:
