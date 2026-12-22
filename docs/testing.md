@@ -67,7 +67,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 288 tests
+### E2's program (Python): 289 tests
 
 ```
 python robot/tests/test_tony.py
@@ -105,7 +105,7 @@ Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versi
 | Speech used up, Speech limit | 3 | The second speech model takes over, both used up is noticed and cleared, the time the voice returns is reported (midnight in California), and he still makes a sound |
 | Talk mode | 2 | The status says whether he is talking in real time or turn by turn |
 | Weak access point | 5 | Joins the stronger one, only when much stronger, at most once in 5 minutes, never during a talk, reads the signal from iw |
-| Weak first join | 4 | Right after joining a unit he moves at once, in any state except a talk, looks only twice, and later falls back to the normal rule |
+| Weak first join | 5 | Right after joining a unit he moves at once, in any state except a talk, looks only twice, and later falls back to the normal rule |
 | No network | 6 | He says he cannot reach it, from a saved sentence or two beeps, and not over and over |
 | Battery words | 1 | Nearly empty is said as a guess, with the wait and what to say if he was charged |
 | Wave | 2 | The robot's own wave runs once, only with arms allowed, and ends standing |

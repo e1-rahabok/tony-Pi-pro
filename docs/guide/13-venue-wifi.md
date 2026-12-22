@@ -64,7 +64,7 @@ flowchart TD
 - **Going back home:** E2 stays on the hotspot until you switch it off or restart him.
 - **A network cable is plugged in:** E2 does not try another network for these failures, and does not speak the hotspot reminder.
 - **No address:** a missing IPv4 address counts as a failed join (`ipv4.may-fail no`, 20-second limit).
-- **Weak access point:** inside one network he does move. At -67 dBm or weaker, if another access point of that network is at least 10 dB stronger, he joins it. He does this only while idle and not presenting, at most once in 5 minutes. Right after he joins an access point (for example at power-on), he does not wait: if it is weak and a much stronger one is in range, he moves at once, so his first hello goes over a good link. (An access point is one box that sends the Wi-Fi signal.)
+- **Weak access point:** inside one network he does move. At -67 dBm or weaker, if another access point of that network is at least 10 dB stronger, he joins it. He does this only while idle and not presenting, at most once in 5 minutes. Right after he joins an access point (for example at power-on), he does not wait: if it is weak twice in a row and a much stronger one is in range, he moves at once, so his first hello goes over a good link. (An access point is one box that sends the Wi-Fi signal.)
 - **Retry forever:** every saved network is set to retry without limit (`connection.autoconnect-retries 0`). Without this setting, NetworkManager stops after 4 failed tries.
 
 Four rules keep the robot reachable:

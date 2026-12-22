@@ -452,6 +452,7 @@ class Watch(threading.Thread):
         self.joined_at = None
         self.early_tries = {}          # unit -> how many times he looked for a stronger one right after joining it
         self.next_early = 0.0
+        self.early_weak = 0            # weak readings in a row, early on
         self.now = 0.0
 
     @staticmethod
@@ -647,12 +648,17 @@ class Watch(threading.Thread):
         w = self.wifi
         link = w.probe.link()
         if not link or link[2] > (config.WIFI_EARLY_DBM if early else config.WIFI_WEAK_DBM):
-            if not early:
+            if early:
+                self.early_weak = 0
+            else:
                 self.weak_since = None
             return False
         if early:
             if self.tony.state in ("listening", "thinking", "speaking") or getattr(self.tony, "presenting", False) is True or w.joining():
                 return False
+            self.early_weak += 1
+            if self.early_weak < 2:
+                return False                                     # one reading can be a dip (the same unit reads -49 and -67 within a minute): wait for a second
             self.next_early = now + 10
             self.early_tries[link[0]] = self.early_tries.get(link[0], 0) + 1
         else:

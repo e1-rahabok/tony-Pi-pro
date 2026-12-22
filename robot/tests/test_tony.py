@@ -587,13 +587,14 @@ class EarlyStrongerTests(unittest.TestCase):
         self.probe.link_detail = lambda: {"ap": self.probe.here[0], "name": "Net", "dbm": self.probe.here[2], "mhz": 2437, "mbit": 6.0}
     def moves(self): return [c for c in self.nm.calls if c[:2] == ["con", "up"] and "ap" in c]
     def test_he_moves_on_the_first_look_even_before_he_is_idle(self):
-        self.watch.step(0.0)                                          # the very first look at the unit is enough
+        self.watch.step(0.0); self.assertEqual(self.moves(), [])      # one weak reading can be a dip
+        self.watch.step(5.0)                                          # the second one confirms it
         self.assertEqual(len(self.moves()), 1); self.assertEqual(self.moves()[0][-1], "ap-b")
     def test_not_in_the_middle_of_a_talk(self):
         self.t.state = "listening"
         for t in (0.0, 5.0, 10.0, 15.0, 20.0): self.watch.step(t)
         self.assertEqual(self.moves(), [])
-        self.t.state = "starting"; self.watch.step(25.0)
+        self.t.state = "starting"; self.watch.step(25.0); self.watch.step(30.0)
         self.assertEqual(len(self.moves()), 1)
     def test_a_good_signal_or_no_much_stronger_unit_changes_nothing_and_he_looks_only_twice(self):
         self.probe.around = [("ap-a", "Net", -72), ("ap-b", "Net", -66)]
@@ -603,6 +604,13 @@ class EarlyStrongerTests(unittest.TestCase):
         self.assertLessEqual(len(scans), 2 + 1)                         # two early looks, plus at most the normal weak look
         self.probe.here = ("ap-a", "Net", -50); self.probe.around = [("ap-b", "Net", -30)]
         for t in range(110, 300, 5): self.watch.step(float(t))
+        self.assertEqual(self.moves(), [])
+    def test_a_dip_that_recovers_does_not_move_him(self):
+        now = {"dbm": -72}
+        self.probe.link = lambda: ("ap-a", "Net", now["dbm"])
+        for i, t in enumerate(range(0, 40, 5)):
+            now["dbm"] = -72 if i % 2 == 0 else -50                  # weak, fine, weak, fine...
+            self.watch.step(float(t))
         self.assertEqual(self.moves(), [])
     def test_a_unit_joined_long_ago_waits_like_before(self):
         self.probe.around = [("ap-a", "Net", -72)]
