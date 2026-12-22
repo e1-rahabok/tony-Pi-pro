@@ -15,7 +15,7 @@ Read from the router's log and the robot's journal.
 
 **Two traps when reading the log:** `status_code=16` does not show that the access point refused the robot, because this driver reports 16 for every failed connect. And a longer address time limit is unlikely to help, because the router's offer was sent within a second.
 
-**What E2 does about it:** when joined at -70 dBm or weaker, with another access point of the same network at least 10 dB stronger, he joins that one (only while idle, at most once in 5 minutes). It shortens the time on a weak access point. It does not stop the failed join. If it happens again, the next step is a test with steering switched off on the router.
+**What E2 does about it:** when joined at -67 dBm or weaker, with another access point of the same network at least 10 dB stronger, he joins that one (only while idle, at most once in 5 minutes). In the first 2 minutes after joining a unit he does this at once, from -65 dBm, in any state except a talk. It shortens the time on a weak access point. It does not stop the failed join. If it happens again, the next step is a test with steering switched off on the router.
 
 ## 1. What happened
 

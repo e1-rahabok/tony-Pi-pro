@@ -100,7 +100,7 @@ These steps are for **turn by turn**. In a live conversation there is no separat
 | **wake word** | A phrase that wakes him. There are two: "Hello Hiwonder" and "Hey E2". Right after his wake-up hello, a reply needs no wake word for 15 seconds. |
 | **voice used up** | Both speech models reached their daily limit. He cannot make new sentences. |
 | **saved sentence** | A sentence kept on the robot as sound, so he can say it without new speech. |
-| **weak access point** | -70 dBm or weaker. |
+| **weak access point** | -67 dBm or weaker (-65 dBm or weaker in the first 2 minutes after joining it). |
 | **motor voltage** | The voltage one motor gets from the battery. It follows the pack and the charger cable. |
 | **charging** | E2 saw the charger cable go in and has not seen it come out. |
 | **presenting mode** | Short and quiet, for a talk. |

@@ -133,6 +133,30 @@ def build_app(tony):
                 "character_changed": "character" in data, "max_character": settings.MAX_CHARACTER,
                 "volume": volume.get() or 0, "volume_min": volume.MIN, "volume_max": volume.MAX}
 
+    loud = {"waiting": False}
+
+    def say_loud_enough():
+        """A short sentence, so the person hears the new level. If he is busy (a talk, a dance) he waits until he is idle, up to
+        VOLUME_SAY_WAIT_SECONDS. Several changes in a row give one sentence."""
+        if loud["waiting"] or tony.asleep or tony.voice.muted:
+            return
+        loud["waiting"] = True
+
+        def job():
+            try:
+                time.sleep(config.VOLUME_SAY_SETTLE_SECONDS)
+                end = time.monotonic() + config.VOLUME_SAY_WAIT_SECONDS
+                while time.monotonic() < end and not tony.quit.is_set():
+                    if tony.asleep or tony.voice.muted:
+                        return
+                    if tony.state == "idle":
+                        tony.say("Is this loud enough?")
+                        return
+                    time.sleep(0.25)
+            finally:
+                loud["waiting"] = False
+        threading.Thread(target=job, daemon=True).start()
+
     @app.route("/settings", methods=["GET"])
     def get_settings():
         return jsonify(settings_view())
@@ -146,9 +170,8 @@ def build_app(tony):
             tony.change_settings(body)
         except ValueError as e:
             return jsonify(ok=False, error=str(e)), 400
-        if "volume" in body and tony.state == "idle" and not tony.asleep and not tony.voice.muted:
-            import threading           # a short sentence, so the person hears the new level at once
-            threading.Thread(target=tony.say, args=("Is this loud enough?",), daemon=True).start()
+        if "volume" in body:
+            say_loud_enough()
         return jsonify(ok=True, **settings_view())
 
     # ---- Wi-Fi at different venues (see wifi.py). A password is passed to nmcli and never logged or sent back. ----

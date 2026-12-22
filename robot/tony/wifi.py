@@ -415,7 +415,8 @@ class Watch(threading.Thread):
     5. If he still cannot work after WIFI_HELP_SECONDS and there is no cable, he says so, and again every WIFI_HELP_REPEAT_SECONDS
        (only once while presenting).
     6. Joined, but on a weak access point while a much stronger one of the same network is in range: he joins that one, only while
-       idle, at most once every WIFI_WEAK_GAP_SECONDS, and within the same limit of re-joins as step 3.
+       idle, at most once every WIFI_WEAK_GAP_SECONDS, and within the same limit of re-joins as step 3. Right after joining a unit
+       (the first WIFI_EARLY_SECONDS) he does not wait: he looks at once, in any state except a talk.
        Speech comes from the internet, so these sentences are saved on the robot while the internet works.
     "Internet reached" failing alone never causes a re-join of the same network: a hotel may need a web-page login."""
     LINK_FAILS = ("seen", "joined", "address_given", "gateway_reached")
@@ -447,6 +448,10 @@ class Watch(threading.Thread):
         self.last_link = None          # (when, link_detail()): the last look at the radio link, written next to every Wi-Fi event
         self.next_sample = 0.0
         self.next_good = 0.0
+        self.cur_ap = None             # the unit he was on at the last look, and since when
+        self.joined_at = None
+        self.early_tries = {}          # unit -> how many times he looked for a stronger one right after joining it
+        self.next_early = 0.0
         self.now = 0.0
 
     @staticmethod
@@ -473,6 +478,10 @@ class Watch(threading.Thread):
         d = look()
         if d:
             self.last_link = (now, d)
+            if d["ap"] != self.cur_ap:
+                self.cur_ap, self.joined_at = d["ap"], now       # a new unit: the early look for a stronger one starts
+        else:
+            self.cur_ap = self.joined_at = None
 
     def _say(self, text):
         self.tony.event("wifi", text + self._link_note())
@@ -491,6 +500,8 @@ class Watch(threading.Thread):
         if s["mode"] == "client":
             self._sample_link(now)
         if self._by_bluetooth(now, failed):
+            return
+        if self._early_window(now) and failed not in ("seen", "joined") and not w.wired_up() and self._stronger(now, early=True):
             return
         if deep and failed not in ("seen", "joined", "address_given") and not w.wired_up() and self._stronger(now):
             return
@@ -623,24 +634,39 @@ class Watch(threading.Thread):
             w.switching = False
             w.switch_lock.release()
 
-    def _stronger(self, now):
+    def _early_window(self, now):
+        """True in the first minutes after he joined a unit, while he has not yet looked enough times for a stronger one."""
+        return (self.joined_at is not None and now - self.joined_at <= config.WIFI_EARLY_SECONDS
+                and self.early_tries.get(self.cur_ap, 0) < config.WIFI_EARLY_TRIES and now >= self.next_early)
+
+    def _stronger(self, now, early=False):
         """Move from a weak access point to a much stronger one of the same network. True when he tried.
+        Early (just after joining a unit): at once, in any state except a talk, so the first words of the day go over a good link.
+        Later: only after WIFI_WEAK_AFTER_SECONDS of weak signal, only while idle, at most every WIFI_WEAK_GAP_SECONDS.
         A failed join is left to the steps above, which look for a network and join again."""
         w = self.wifi
         link = w.probe.link()
-        if not link or link[2] > config.WIFI_WEAK_DBM:
-            self.weak_since = None
+        if not link or link[2] > (config.WIFI_EARLY_DBM if early else config.WIFI_WEAK_DBM):
+            if not early:
+                self.weak_since = None
             return False
-        if self.weak_since is None:
-            self.weak_since = now
-        if now - self.weak_since < config.WIFI_WEAK_AFTER_SECONDS or now < self.next_weak:
-            return False
-        if self.tony.state != "idle" or getattr(self.tony, "presenting", False) is True or w.joining():
-            return False                                     # never cut a conversation or a talk
+        if early:
+            if self.tony.state in ("listening", "thinking", "speaking") or getattr(self.tony, "presenting", False) is True or w.joining():
+                return False
+            self.next_early = now + 10
+            self.early_tries[link[0]] = self.early_tries.get(link[0], 0) + 1
+        else:
+            if self.weak_since is None:
+                self.weak_since = now
+            if now - self.weak_since < config.WIFI_WEAK_AFTER_SECONDS or now < self.next_weak:
+                return False
+            if self.tony.state != "idle" or getattr(self.tony, "presenting", False) is True or w.joining():
+                return False                                     # never cut a conversation or a talk
         recent = [t for t in self.repairs if now - t < 600]
         if len(recent) >= config.WIFI_REPAIR_MAX:
             return False
-        self.next_weak = now + config.WIFI_WEAK_GAP_SECONDS
+        if not early:
+            self.next_weak = now + config.WIFI_WEAK_GAP_SECONDS
         w.nm("dev", "wifi", "list", "--rescan", "yes", timeout=30)
         better = [x for x in w.probe.scan() if x[1] == link[1] and x[0] != link[0] and x[2] >= link[2] + config.WIFI_WEAK_GAIN_DB]
         _, conn = w.wlan_state()

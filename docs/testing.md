@@ -67,7 +67,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 282 tests
+### E2's program (Python): 288 tests
 
 ```
 python robot/tests/test_tony.py
@@ -97,7 +97,7 @@ Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versi
 | Get-up evidence | 3 | The newest few pictures are kept and no more, no picture and no error when the camera gives none, and a get-up logs the tilt numbers it used |
 | Bluetooth | 5 | A phone that pairs is trusted and saved as a profile (its address never leaves the robot), a window with no phone saves nothing and closes, a connect failure says what to check |
 | Wi-Fi with Bluetooth | 3 | He tries the phone after a minute and not more often than every 90 seconds, never with a cable or without a paired phone, and says nothing about Wi-Fi while the phone carries the internet |
-| Volume | 4 | The level is read from and set on the speaker's mixer with the right command, only whole numbers from 10 to 100 are accepted, a change is saved and put back at start, and he says a sentence only when idle, awake and not muted |
+| Volume | 6 | The level is read from and set on the speaker's mixer with the right command, only whole numbers from 10 to 100 are accepted, a change is saved and put back at start, and he says the sentence when idle (waiting up to 15 seconds if busy), awake and not muted, once for several changes |
 | Start-up speed | 4 | E2 stops waiting for the factory software as soon as it answers, never waits for ever, and writes his hello while he waves (and says a plain one if Gemini fails) |
 | Settings and memory | 4 | Bad settings are refused, presenting mode goes on and off, one sentence is kept from a chat |
 | Conversation signs | 6 | The nod ends on the person, a sign never fights another movement, the head turns towards a face within its limits, the thinking tilt only when slow, a wave goodbye |
@@ -105,6 +105,7 @@ Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versi
 | Speech used up, Speech limit | 3 | The second speech model takes over, both used up is noticed and cleared, the time the voice returns is reported (midnight in California), and he still makes a sound |
 | Talk mode | 2 | The status says whether he is talking in real time or turn by turn |
 | Weak access point | 5 | Joins the stronger one, only when much stronger, at most once in 5 minutes, never during a talk, reads the signal from iw |
+| Weak first join | 4 | Right after joining a unit he moves at once, in any state except a talk, looks only twice, and later falls back to the normal rule |
 | No network | 6 | He says he cannot reach it, from a saved sentence or two beeps, and not over and over |
 | Battery words | 1 | Nearly empty is said as a guess, with the wait and what to say if he was charged |
 | Wave | 2 | The robot's own wave runs once, only with arms allowed, and ends standing |

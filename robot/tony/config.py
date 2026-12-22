@@ -191,10 +191,14 @@ WIFI_HELP_SECONDS = int(os.environ.get("TONY_WIFI_HELP_SECONDS", "60"))
 WIFI_HELP_REPEAT_SECONDS = int(os.environ.get("TONY_WIFI_HELP_REPEAT", "180"))   # he says it again this often while it lasts
 WIFI_IFACE = os.environ.get("TONY_WIFI_IFACE", "wlan0")
 # On a weak access point while a much stronger one of the same network is in range: join that one.
-WIFI_WEAK_DBM = int(os.environ.get("TONY_WIFI_WEAK_DBM", "-70"))              # weak at or below this signal
+WIFI_WEAK_DBM = int(os.environ.get("TONY_WIFI_WEAK_DBM", "-67"))              # weak at or below this signal
 WIFI_WEAK_GAIN_DB = int(os.environ.get("TONY_WIFI_WEAK_GAIN", "10"))          # the other one must be this much stronger
 WIFI_WEAK_AFTER_SECONDS = int(os.environ.get("TONY_WIFI_WEAK_AFTER", "30"))    # weak this long before he looks
 WIFI_WEAK_GAP_SECONDS = int(os.environ.get("TONY_WIFI_WEAK_GAP", "300"))       # look at most this often
+# Just after he joins a unit (power-on, or a new join), a weak one is left at once for a much stronger one, without the waits above.
+WIFI_EARLY_SECONDS = int(os.environ.get("TONY_WIFI_EARLY_SECONDS", "120"))      # this long after joining a unit
+WIFI_EARLY_DBM = int(os.environ.get("TONY_WIFI_EARLY_DBM", "-65"))              # weak at or below this signal
+WIFI_EARLY_TRIES = int(os.environ.get("TONY_WIFI_EARLY_TRIES", "2"))            # looks for a stronger unit, per unit joined
 WIFI_SAMPLE_SECONDS = int(os.environ.get("TONY_WIFI_SAMPLE_SECONDS", "10"))         # how often he looks at his radio link (unit, band, signal) for the log lines
 WIFI_LOG_GOOD_SECONDS = int(os.environ.get("TONY_WIFI_LOG_GOOD_SECONDS", "300"))  # a "link fine" line in the log this often, to compare with the bad moments
 WIFI_PROBE_SECONDS = int(os.environ.get("TONY_WIFI_PROBE_SECONDS", "15"))       # how often the gateway and internet checks run
@@ -241,3 +245,7 @@ DANCES = (
     {"id": "chest", "label": "Chest", "kind": "action", "seconds": 9},
     {"id": "wings_up", "label": "Wings up", "kind": "action", "seconds": 11},
 )
+
+# After a volume change he says "Is this loud enough?" once he is idle, waiting at most this long (never while asleep or muted).
+VOLUME_SAY_WAIT_SECONDS = float(os.environ.get("TONY_VOLUME_SAY_WAIT", "15"))
+VOLUME_SAY_SETTLE_SECONDS = float(os.environ.get("TONY_VOLUME_SAY_SETTLE", "0.6"))

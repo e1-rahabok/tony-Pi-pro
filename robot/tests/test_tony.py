@@ -576,6 +576,41 @@ class WeakAccessPointTests(unittest.TestCase):
         self.assertEqual(p.link(), (here, "Net", -72)); self.assertEqual(p.scan(), [(other, "Net", -58)])
 
 
+class EarlyStrongerTests(unittest.TestCase):
+    """Just after joining a unit, a weak one is left at once for a much stronger one (no 30 s weak wait, no idle needed)."""
+    def setUp(self):
+        self.nm = FakeNm(); self.probe = FakeProbe(); self.w = wifi.Wifi(run=self.nm, probe=self.probe)
+        self.t = mock.Mock(); self.t.quit = threading.Event(); self.t.state = "starting"; self.t.presenting = False
+        self.watch = wifi.Watch(self.t, self.w)
+        self.probe.here = ("ap-a", "Net", -72)
+        self.probe.around = [("ap-a", "Net", -72), ("ap-b", "Net", -52)]
+        self.probe.link_detail = lambda: {"ap": self.probe.here[0], "name": "Net", "dbm": self.probe.here[2], "mhz": 2437, "mbit": 6.0}
+    def moves(self): return [c for c in self.nm.calls if c[:2] == ["con", "up"] and "ap" in c]
+    def test_he_moves_on_the_first_look_even_before_he_is_idle(self):
+        self.watch.step(0.0)                                          # the very first look at the unit is enough
+        self.assertEqual(len(self.moves()), 1); self.assertEqual(self.moves()[0][-1], "ap-b")
+    def test_not_in_the_middle_of_a_talk(self):
+        self.t.state = "listening"
+        for t in (0.0, 5.0, 10.0, 15.0, 20.0): self.watch.step(t)
+        self.assertEqual(self.moves(), [])
+        self.t.state = "starting"; self.watch.step(25.0)
+        self.assertEqual(len(self.moves()), 1)
+    def test_a_good_signal_or_no_much_stronger_unit_changes_nothing_and_he_looks_only_twice(self):
+        self.probe.around = [("ap-a", "Net", -72), ("ap-b", "Net", -66)]
+        for t in range(0, 110, 5): self.watch.step(float(t))
+        self.assertEqual(self.moves(), [])
+        scans = [c for c in self.nm.calls if "--rescan" in c]
+        self.assertLessEqual(len(scans), 2 + 1)                         # two early looks, plus at most the normal weak look
+        self.probe.here = ("ap-a", "Net", -50); self.probe.around = [("ap-b", "Net", -30)]
+        for t in range(110, 300, 5): self.watch.step(float(t))
+        self.assertEqual(self.moves(), [])
+    def test_a_unit_joined_long_ago_waits_like_before(self):
+        self.probe.around = [("ap-a", "Net", -72)]
+        for t in range(0, 125, 5): self.watch.step(float(t))         # no stronger unit for two minutes: tries used up
+        self.probe.around = [("ap-a", "Net", -72), ("ap-b", "Net", -52)]
+        self.t.state = "listening"; self.watch.step(125.0); self.watch.step(140.0)
+        self.assertEqual(self.moves(), [])                              # a talk: the normal rule applies
+
 class FakeSocket:
     """Gemini Live, pretending: hands out the given messages, then says nothing."""
     def __init__(self, messages): self.messages = list(messages); self.sent = []; self.closed = False
@@ -825,16 +860,47 @@ class VolumeTests(unittest.TestCase):
             s.reset_mock(); settings.apply()                        # a restart puts the saved level back
             s.assert_called_with(60)
         self.assertEqual(c.post("/settings", json={"volume": 5}).status_code, 400)
-    def test_no_sentence_while_asleep_muted_or_busy(self):
+    def volume_tony(self, state="idle"):
+        t = tmain.Tony(); t.voice = FakeVoice(); t.motion = mock.Mock(); t.state = state; t.say = mock.Mock()
+        return t
+    def test_no_sentence_while_asleep_or_muted(self):
         from tony import status
-        for what in ("busy", "asleep", "muted"):
-            t = tmain.Tony(); t.voice = FakeVoice(); t.motion = mock.Mock(); t.state = "idle"; t.say = mock.Mock()
-            if what == "busy": t.state = "listening"
+        for what in ("asleep", "muted"):
+            t = self.volume_tony()
             if what == "asleep": t.asleep = True
             if what == "muted": t.voice.muted = True
             with mock.patch.object(volume, "set", return_value=True):
                 status.build_app(t).test_client().post("/settings", json={"volume": 70})
             time.sleep(0.1); t.say.assert_not_called()
+    def test_a_busy_e2_says_the_sentence_when_he_is_idle_again(self):
+        from tony import status
+        t = self.volume_tony("dancing")
+        with mock.patch.object(volume, "set", return_value=True), mock.patch.object(config, "VOLUME_SAY_SETTLE_SECONDS", 0.0):
+            status.build_app(t).test_client().post("/settings", json={"volume": 70})
+            time.sleep(0.4); t.say.assert_not_called()               # still dancing
+            t.state = "idle"
+            for _ in range(60):
+                if t.say.called: break
+                time.sleep(0.05)
+            t.say.assert_called_once_with("Is this loud enough?")
+    def test_he_gives_up_after_the_wait_and_a_second_change_does_not_add_a_second_sentence(self):
+        from tony import status
+        t = self.volume_tony("listening")
+        with mock.patch.object(volume, "set", return_value=True), mock.patch.object(config, "VOLUME_SAY_SETTLE_SECONDS", 0.0), \
+             mock.patch.object(config, "VOLUME_SAY_WAIT_SECONDS", 0.6):
+            c = status.build_app(t).test_client()
+            c.post("/settings", json={"volume": 70}); c.post("/settings", json={"volume": 80})
+            time.sleep(1.0); t.say.assert_not_called()               # busy the whole time: no sentence, and nothing left waiting
+            t.state = "idle"; c.post("/settings", json={"volume": 60})
+            for _ in range(60):
+                if t.say.called: break
+                time.sleep(0.05)
+            t.say.assert_called_once()
+        t2 = self.volume_tony()
+        with mock.patch.object(volume, "set", return_value=True), mock.patch.object(config, "VOLUME_SAY_SETTLE_SECONDS", 0.3):
+            c = status.build_app(t2).test_client()
+            c.post("/settings", json={"volume": 70}); c.post("/settings", json={"volume": 75})
+            time.sleep(0.8); t2.say.assert_called_once()
 
 class EvidenceTests(unittest.TestCase):
     """A picture and the numbers are kept when he decides to get up, so a wrong decision can be understood later."""
