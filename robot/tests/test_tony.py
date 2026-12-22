@@ -836,6 +836,34 @@ class VolumeTests(unittest.TestCase):
                 status.build_app(t).test_client().post("/settings", json={"volume": 70})
             time.sleep(0.1); t.say.assert_not_called()
 
+class EvidenceTests(unittest.TestCase):
+    """A picture and the numbers are kept when he decides to get up, so a wrong decision can be understood later."""
+    def setUp(self):
+        import tempfile, shutil
+        self.dir = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self.dir, True)
+        self.addCleanup(setattr, config, "EVIDENCE_DIR", config.EVIDENCE_DIR); config.EVIDENCE_DIR = self.dir
+        self.t = tmain.Tony(); self.t.camera = mock.Mock(); self.t.event = mock.Mock()
+    def files(self): return sorted(os.listdir(self.dir))
+    def test_a_picture_is_kept_and_only_the_newest_few(self):
+        self.t.camera.jpeg.return_value = b"jpegdata"
+        with mock.patch.object(config, "EVIDENCE_KEEP", 3):
+            for i in range(5):
+                with mock.patch.object(tmain.time, "strftime", return_value="20261221_19250%d" % i):
+                    self.t.evidence_photo("getup")
+        self.assertEqual(self.files(), ["getup_20261221_192502.jpg", "getup_20261221_192503.jpg", "getup_20261221_192504.jpg"])
+    def test_no_picture_and_no_error_when_the_camera_gives_none(self):
+        self.t.camera.jpeg.return_value = None
+        self.t.evidence_photo("getup"); self.assertEqual(self.files(), []); self.t.event.assert_not_called()
+    def test_a_get_up_logs_the_numbers_it_used_and_keeps_a_picture(self):
+        self.t.camera.jpeg.return_value = b"x"
+        self.t.motion = mock.Mock(); self.t.motion.steady_posture.return_value = "back"; self.t.motion.get_up.return_value = True
+        self.t.motion.reading_text.return_value = "x=0.00 y=0.00 z=-1.00, spread 0.00 g, 8 samples"
+        self.t.voice = FakeVoice()
+        self.t.try_get_up("at power-on")
+        lines = [c.args[1] for c in self.t.event.call_args_list if c.args[0] == "getup"]
+        self.assertTrue(any("lying on my back, getting up (x=0.00 y=0.00 z=-1.00" in l for l in lines), lines)
+        self.assertEqual(len(self.files()), 1)
+
 class PhotoTests(unittest.TestCase):
     def test_not_signed_in_keeps_local_copy(self):
         d = tempfile.mkdtemp(); p = photos.Photos(os.path.join(d, "none.json"), os.path.join(d, "p"))
@@ -888,6 +916,21 @@ class PostureAndGetUpTests(unittest.TestCase):
         self.m.imu = lambda: list(self.FRONT) + [0, 0, 0]          # the same pose lying perfectly still does count
         with mock.patch.object(motion.time, "sleep"):
             self.assertEqual(self.m.steady_posture(1.0, 0.1), "front")
+    def test_the_reading_is_described_with_its_numbers_and_flags_a_value_that_never_changes(self):
+        with mock.patch.object(motion.time, "sleep"):
+            self.vec = self.BACK; self.assertEqual(self.m.steady_posture(1.0, 0.1), "back")
+        text = self.m.reading_text()
+        self.assertIn("z=-1.00", text); self.assertIn("samples", text); self.assertIn("exactly the same every time", text)
+        import itertools
+        live = itertools.cycle([[-0.97, -0.01, 0.01], [-0.971, -0.012, 0.012], [-0.969, -0.011, 0.011]])
+        self.m.imu = lambda: next(live) + [0, 0, 0]
+        with mock.patch.object(motion.time, "sleep"):
+            self.assertEqual(self.m.steady_posture(1.0, 0.1), "upright")
+        self.assertNotIn("exactly the same", self.m.reading_text())
+        self.m.imu = lambda: None
+        with mock.patch.object(motion.time, "sleep"):
+            self.assertEqual(self.m.steady_posture(0.5, 0.1), "other")
+        self.assertEqual(self.m.reading_text(), "no tilt reading")
     def test_front_runs_stand_up_front_once_and_reports_success(self):
         self.vec = self.FRONT
         def rpc(method, *p):

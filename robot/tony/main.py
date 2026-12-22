@@ -727,6 +727,35 @@ class Tony:
             self.event("error", "could not turn the camera on: %s" % e)
 
     # ---------- getting up ----------
+    def evidence_photo(self, tag):
+        """One picture for later, taken when he decides to get up, so it can be seen whether he really was lying down. It is the
+        picture the camera already makes (nothing is switched on or off, and nobody is told). It stays on the robot, the newest few only."""
+        try:
+            j = self.camera.jpeg()
+            if not j:
+                return
+            os.makedirs(config.EVIDENCE_DIR, exist_ok=True)
+            path = os.path.join(config.EVIDENCE_DIR, "%s_%s.jpg" % (tag, time.strftime("%Y%m%d_%H%M%S")))
+            with open(path, "wb") as f:
+                f.write(j)
+            old = sorted(n for n in os.listdir(config.EVIDENCE_DIR) if n.endswith(".jpg"))
+            for n in old[:-config.EVIDENCE_KEEP]:
+                os.remove(os.path.join(config.EVIDENCE_DIR, n))
+            self.event("getup", "kept a picture of this moment: %s" % os.path.basename(path))
+        except Exception as e:
+            print("[getup] could not keep a picture: %s" % e, flush=True)
+
+    def trace_imu(self, seconds):
+        """The first seconds after start: his tilt reading once a second, as the posture check sees it. Written to the log only."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not self.quit.is_set():
+            v = self.motion.imu()
+            if v:
+                print("[imu] x=%.2f y=%.2f z=%.2f -> %s" % (v[0], v[1], v[2], self.motion.posture(v)), flush=True)
+            else:
+                print("[imu] no reading", flush=True)
+            time.sleep(1.0)
+
     def try_get_up(self, why):
         """One guarded attempt. Limited to GETUP_MAX_ATTEMPTS per GETUP_WINDOW_SECONDS so it can never loop."""
         now = time.monotonic()
@@ -753,7 +782,8 @@ class Tony:
             return False
         self.getup_times.append(now)
         self.state = "getting up"
-        self.event("getup", "%s: lying %s, getting up" % (why, "face down" if posture == "front" else "on my back"))
+        self.event("getup", "%s: lying %s, getting up (%s)" % (why, "face down" if posture == "front" else "on my back", self.motion.reading_text()))
+        self.evidence_photo("getup")
         self.voice.shut_up()
         ok = False
         try:
@@ -1028,6 +1058,7 @@ class Tony:
 
     def run(self):
         self.camera.start()
+        threading.Thread(target=self.trace_imu, args=(config.IMU_TRACE_SECONDS,), daemon=True).start()
         self.brain.where.sentence()          # start finding out where he is
         try:
             self.faces = Faces(self.memory)
@@ -1048,7 +1079,9 @@ class Tony:
         else:
             # Powered on lying down (fell over, or put down on its back): get up first, then wake up.
             standing = True
-            if config.AUTO_GET_UP and self.motion.steady_posture(2.0) in ("front", "back", "side"):
+            first = self.motion.steady_posture(2.0) if config.AUTO_GET_UP else "other"
+            self.event("getup", "power-on reading: %s (%s)" % (first, self.motion.reading_text()))
+            if first in ("front", "back", "side"):
                 standing = self.try_get_up("at power-on")
             if standing:
                 self.wake_up()
@@ -1086,7 +1119,8 @@ class Tony:
                 next_fidget = time.monotonic() + random.uniform(config.FIDGET_MIN_SECONDS, config.FIDGET_MAX_SECONDS)
 
 def main():
-    import signal
+    import faulthandler, signal
+    faulthandler.enable()          # if a native library crashes the program (issue E23), the log shows which thread and line
     t = Tony()
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))        # a normal stop (systemctl stop or restart) must reach the finally below
     try:

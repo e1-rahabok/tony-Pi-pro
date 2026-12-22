@@ -119,6 +119,9 @@ GETUP_MAX_ATTEMPTS = 3
 GETUP_WINDOW_SECONDS = 600
 GETUP_LYING_SECONDS = 5          # lying this long, steadily, counts as fallen (not a bump or being carried)
 GETUP_STILL_SPREAD_G = 0.08      # a fallen robot lies still; one being carried or held keeps moving, and must NOT try to get up
+EVIDENCE_DIR = os.path.join(DATA_DIR, "evidence")   # a picture taken when he decides to get up, to see later whether he was really lying down
+EVIDENCE_KEEP = int(os.environ.get("TONY_EVIDENCE_KEEP", "8"))    # the newest ones are kept; they never leave the robot
+IMU_TRACE_SECONDS = int(os.environ.get("TONY_IMU_TRACE", "45"))  # at start he writes his tilt reading once a second for this long
 GETUP_SETTLE_SECONDS = 25        # how long to wait for the routine to finish and E2 to be upright
 
 # A shutdown needs the level to stay at or under the shutdown percent for this long, so a servo's brief voltage sag

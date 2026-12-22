@@ -144,10 +144,26 @@ class Motion:
             if time.time() >= end:
                 break
             time.sleep(step)
-        if len(seen) != 1 or len(vecs) < 3:
-            return "other"
-        spread = max(max(c) - min(c) for c in zip(*vecs))
-        return "other" if spread > config.GETUP_STILL_SPREAD_G else seen.pop()
+        spread = max(max(c) - min(c) for c in zip(*vecs)) if vecs else None
+        mean = [sum(c) / len(c) for c in zip(*vecs)] if vecs else None
+        result = "other" if (len(seen) != 1 or len(vecs) < 3 or spread > config.GETUP_STILL_SPREAD_G) else next(iter(seen))
+        # what the decision was based on, for the log: a wrong reading at power-on needs the numbers to be understood
+        self.last_reading = {"posture": result, "seen": sorted(seen), "mean": mean, "spread": spread, "samples": len(vecs),
+                             "identical": len(vecs) > 1 and spread == 0.0}
+        return result
+
+    def reading_text(self):
+        """The last steady_posture reading in one line: "x=-0.97 y=-0.01 z=0.01, spread 0.02 g, 8 samples"."""
+        r = getattr(self, "last_reading", None)
+        if not r or not r["samples"]:
+            return "no tilt reading"
+        x, y, z = r["mean"]
+        text = "x=%.2f y=%.2f z=%.2f, spread %.2f g, %d samples" % (x, y, z, r["spread"], r["samples"])
+        if r["identical"]:
+            text += ", exactly the same every time"
+        if len(r["seen"]) > 1:
+            text += ", it changed between %s" % "/".join(r["seen"])
+        return text
 
     def get_up(self, posture=None):
         """Run the robot's own get-up routine once, for the way it is lying. Returns True if it ends up upright.

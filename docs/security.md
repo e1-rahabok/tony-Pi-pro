@@ -47,6 +47,7 @@ Ports 9030, 8080, 9027 and 9040 accept anyone who can reach them. There is no lo
 - **Where he is.** Once an hour E2 asks `ipwho.is` which city his internet address belongs to, and tells Gemini. That service sees the address of your network and nothing else. `TONY_LOCATION=0` turns it off.
 - **Google searches.** To answer, Gemini may search Google with words from your question.
 - **While E2 waits, his microphone is open** for "Hey E2". A small model on the robot listens for those words only. Nothing is recorded or sent. The **"Hey E2"** switch in the app turns this off.
+- **A picture is kept on the robot when he decides to get up** (at power-on or after a fall), in `tony_data/evidence/`, the newest 8. It is the picture the camera already makes, and it never leaves the robot.
 - **Speech and camera pictures go to Google** (Gemini) over HTTPS, to be understood. During a conversation the microphone is streamed, with a picture every 2 seconds. A picture goes with every typed message.
 - **What E2 knows goes with his questions to Google:** the lines in `owner.txt` (facts about the owner), the facts he has remembered, notes from earlier chats, and the date, time and city. Read Google's terms for the API you use.
 - **Photos you ask for go to E2's own Google Photos account.** The sign-in token can only add pictures. It cannot read the library.
