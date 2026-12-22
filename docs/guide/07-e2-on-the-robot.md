@@ -104,7 +104,7 @@ It should get up, look around and say hello, with no phone. Answer his hello wit
 
 ## Make him softer or louder
 
-Tap **Volume** at the top of the app. Move the slider, or tap **Soft**, **Normal** or **Loud**. E2 says a short sentence at the new level, so you can hear it. If he is busy, he says it when he is free (up to 15 seconds). The level is the speaker itself, from 10 to 100 percent, and it is kept when E2 restarts.
+Tap **Volume** at the top of the app. Move the slider, or tap **Soft**, **Normal** or **Loud**. E2 says a short sentence at the new level, so you can hear it. If he is busy, he says it when he is free (up to 30 seconds). The level is the speaker itself, from 10 to 100 percent, and it is kept when E2 restarts.
 
 ## Change who he is, from the app
 

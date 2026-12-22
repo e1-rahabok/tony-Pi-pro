@@ -247,5 +247,5 @@ DANCES = (
 )
 
 # After a volume change he says "Is this loud enough?" once he is idle, waiting at most this long (never while asleep or muted).
-VOLUME_SAY_WAIT_SECONDS = float(os.environ.get("TONY_VOLUME_SAY_WAIT", "15"))
+VOLUME_SAY_WAIT_SECONDS = float(os.environ.get("TONY_VOLUME_SAY_WAIT", "30"))
 VOLUME_SAY_SETTLE_SECONDS = float(os.environ.get("TONY_VOLUME_SAY_SETTLE", "0.6"))

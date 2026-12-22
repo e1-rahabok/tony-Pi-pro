@@ -97,7 +97,7 @@ Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versi
 | Get-up evidence | 3 | The newest few pictures are kept and no more, no picture and no error when the camera gives none, and a get-up logs the tilt numbers it used |
 | Bluetooth | 5 | A phone that pairs is trusted and saved as a profile (its address never leaves the robot), a window with no phone saves nothing and closes, a connect failure says what to check |
 | Wi-Fi with Bluetooth | 3 | He tries the phone after a minute and not more often than every 90 seconds, never with a cable or without a paired phone, and says nothing about Wi-Fi while the phone carries the internet |
-| Volume | 6 | The level is read from and set on the speaker's mixer with the right command, only whole numbers from 10 to 100 are accepted, a change is saved and put back at start, and he says the sentence when idle (waiting up to 15 seconds if busy), awake and not muted, once for several changes |
+| Volume | 6 | The level is read from and set on the speaker's mixer with the right command, only whole numbers from 10 to 100 are accepted, a change is saved and put back at start, and he says the sentence when idle (waiting up to 30 seconds if busy), awake and not muted, once for several changes |
 | Start-up speed | 4 | E2 stops waiting for the factory software as soon as it answers, never waits for ever, and writes his hello while he waves (and says a plain one if Gemini fails) |
 | Settings and memory | 4 | Bad settings are refused, presenting mode goes on and off, one sentence is kept from a chat |
 | Conversation signs | 6 | The nod ends on the person, a sign never fights another movement, the head turns towards a face within its limits, the thinking tilt only when slow, a wave goodbye |
