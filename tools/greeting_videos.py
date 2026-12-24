@@ -46,7 +46,7 @@ def make(video, beep, kind, clips, target, captions=None):
                 for i, text in enumerate(captions):
                     end = starts[i + 1] if i + 1 < len(starts) else length
                     f.write("%d\n%s --> %s\n%s\n\n" % (i + 1, srt_time(starts[i]), srt_time(end), text))
-            picture = "[0:v]format=yuv420p,subtitles=c.srt:force_style='FontSize=14,Outline=1,MarginV=40'[v]"
+            picture = "[0:v]format=yuv420p,subtitles=c.srt:force_style='FontSize=10,Outline=1,MarginV=14'[v]"
         cmd += ["-filter_complex", picture + ";" + mix, "-map", "[v]", "-map", "[a]", "-t", "%.3f" % length,
                 "-c:v", "libx264", "-crf", "22", "-c:a", "aac", "-movflags", "+faststart", os.path.abspath(target)]
         subprocess.run(cmd, check=True, cwd=work)
