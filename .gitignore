@@ -28,3 +28,7 @@ qa-reports/
 # Your own private words, checked by tools/check_private.sh
 .private-words
 .kotlin/
+
+# Copies of the code made by the VS Code Java extension
+/core/bin/
+/app/bin/
