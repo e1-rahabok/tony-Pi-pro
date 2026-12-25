@@ -201,6 +201,8 @@ WIFI_EARLY_DBM = int(os.environ.get("TONY_WIFI_EARLY_DBM", "-68"))              
 WIFI_EARLY_TRIES = int(os.environ.get("TONY_WIFI_EARLY_TRIES", "2"))            # looks for a stronger unit, per unit joined
 WIFI_SAMPLE_SECONDS = int(os.environ.get("TONY_WIFI_SAMPLE_SECONDS", "10"))         # how often he looks at his radio link (unit, band, signal) for the log lines
 WIFI_LOG_GOOD_SECONDS = int(os.environ.get("TONY_WIFI_LOG_GOOD_SECONDS", "300"))  # a "link fine" line in the log this often, to compare with the bad moments
+# "Internet reached" is true when any one of these answers (port 443). Three owners, because a network may block one of them. Numbers, not names: a name lookup with no internet can hang for a long time.
+INTERNET_TARGETS = ("1.1.1.1", "8.8.8.8", "9.9.9.9")
 WIFI_PROBE_SECONDS = int(os.environ.get("TONY_WIFI_PROBE_SECONDS", "15"))       # how often the gateway and internet checks run
 WIFI_REPAIR_AFTER_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_AFTER", "40"))   # a failed step must last this long before E2 joins again
 WIFI_REPAIR_GAP_SECONDS = int(os.environ.get("TONY_WIFI_REPAIR_GAP", "60"))       # at most one re-join per minute...

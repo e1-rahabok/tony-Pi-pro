@@ -444,17 +444,16 @@ class Tony:
 
     def tell_no_network(self):
         """He cannot think or talk without the network. He says that much from a saved sound, so people know he is working."""
-        failed = (self.wifi.last_steps or {}).get("failed")
-        self.tell_offline(wifi.SAY_NO_WIFI if failed in wifi.Watch.LINK_FAILS else wifi.SAY_NO_INTERNET)
+        self.tell_offline(self.wifi.trouble_sentence(), wifi.SAY_NO_INTERNET)
 
-    def tell_offline(self, text):
+    def tell_offline(self, text, instead=None):
         """A sentence that needs no new speech: saved on the robot, else two beeps. Not over and over."""
         if time.monotonic() - self.told_no_network_at < 15:
             return
         self.told_no_network_at = time.monotonic()
         self.event("said", text)
         try:
-            self.voice.speak_offline(text)
+            self.voice.speak_offline(text, instead)
         except Exception as e:
             self.event("error", "could not play a saved sentence: %s" % e)
 

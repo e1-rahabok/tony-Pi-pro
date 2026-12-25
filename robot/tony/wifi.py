@@ -77,8 +77,11 @@ class Probe:
             return False
 
     def internet(self, source_ip):
-        """A real connection to the internet, made from the Wi-Fi address (so a cable cannot hide a Wi-Fi fault)."""
-        import socket
+        """A real connection to the internet, made from the Wi-Fi address (so a cable cannot hide a Wi-Fi fault).
+        One address is not enough: some countries, hotels and mobile networks block 1.1.1.1 while everything else works."""
+        return any(self._connects(source_ip, target) for target in config.INTERNET_TARGETS)
+
+    def _connects(self, source_ip, target):
         s = socket.socket()
         try:
             s.settimeout(3)
@@ -86,7 +89,7 @@ class Probe:
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, config.WIFI_IFACE.encode())   # use the Wi-Fi route even when the phone's Bluetooth is the default
             except (OSError, AttributeError):
                 pass
-            s.bind((source_ip, 0)); s.connect(("1.1.1.1", 443)); return True
+            s.bind((source_ip, 0)); s.connect((target, 443)); return True
         except OSError:
             return False
         finally:
@@ -247,6 +250,17 @@ class Wifi:
             pr = 0
         return "home" if pr >= config.WIFI_PRIORITY["home"] else "phone" if pr >= config.WIFI_PRIORITY["phone"] else "other"
 
+    def trouble_sentence(self):
+        """The saved sentence that fits the step that failed last. On the phone's own hotspot, "switch on your hotspot" would mislead."""
+        failed = (self.last_steps or {}).get("failed")
+        if failed in Watch.LINK_FAILS:
+            return SAY_NO_WIFI
+        if failed == "internet_reached":
+            joined, name = self.wlan_state()
+            if joined and self.kind_of(name) == "phone":
+                return SAY_PHONE_NO_INTERNET
+        return SAY_NO_INTERNET
+
     def set_kind(self, ssid, kind):
         """Home (100), phone hotspot (50) or other places (10). NetworkManager joins the highest one that is in range."""
         ssid = check_ssid(ssid)
@@ -392,6 +406,8 @@ def _tidy(text, secret):
 SAY_NO_WIFI = "I am awake, but I cannot reach the network. Please switch on your phone hotspot."
 SAY_NO_INTERNET = "I am awake, but I cannot reach the internet. Please bring me closer to the Wi-Fi, or switch on your phone hotspot."
 
+SAY_PHONE_NO_INTERNET = "I joined your phone hotspot, but it gives me no internet. Please check mobile data and data roaming on your phone."
+
 SAY_NO_CREDIT = "I am awake, but my Google credit has run out. Please add credit, and then we can chat."
 SAY_NO_VOICE = "I am awake, but I have used up my talking for today. Say Hey E two, and we can still chat."
 
@@ -436,6 +452,8 @@ class Watch(threading.Thread):
         self.next_probe = 0.0
         self.next_seek = 0.0
         self.last_seek = ("", -1e9)    # (network name, when we last said so)
+        self.seek_failed = {}          # network name -> when a join failed: the others in range get their turn first
+        self.seek_told = {}            # network name -> when we last said that a join failed
         self.repairs = []
         self.last_repair = -1e9
         self.last_failed = None
@@ -545,7 +563,7 @@ class Watch(threading.Thread):
                 self._say("no usable Wi-Fi (%s)" % s["summary"])
             self.told, self.told_at = True, now
             try:
-                self.tony.voice.speak_offline(SAY_NO_INTERNET if failed == "internet_reached" else SAY_NO_WIFI)
+                self.tony.voice.speak_offline(w.trouble_sentence(), SAY_NO_INTERNET if failed == "internet_reached" else SAY_NO_WIFI)
             except Exception:
                 pass
 
@@ -600,7 +618,7 @@ class Watch(threading.Thread):
         self.next_keep = now + 600
         def job():
             try:
-                for text in (SAY_NO_WIFI, SAY_NO_INTERNET, SAY_NO_VOICE, SAY_NO_CREDIT):
+                for text in (SAY_NO_WIFI, SAY_NO_INTERNET, SAY_PHONE_NO_INTERNET, SAY_NO_VOICE, SAY_NO_CREDIT):
                     self.tony.voice.keep(text)
             except Exception as e:
                 print("[wifi] could not save a sentence: %s" % e, flush=True)
@@ -699,11 +717,19 @@ class Watch(threading.Thread):
         names = self.wifi.visible_saved()
         if not names:
             return
-        name = names[0]
+        name = min(names, key=lambda n: self.seek_failed.get(n, -1e9))       # never failed: highest priority; else the one that failed longest ago
         if name != self.last_seek[0] or now - self.last_seek[1] >= 60:
             self.last_seek = (name, now)
             self._say("I can see %s. Joining it." % name)
-        self.wifi.nm("con", "up", "id", name, timeout=45)
+        rc, _, err = self.wifi.nm("con", "up", "id", name, timeout=45)
+        if rc == 0:
+            self.seek_failed.clear()
+            return
+        self.seek_failed[name] = now
+        if now - self.seek_told.get(name, -1e9) >= 300:
+            self.seek_told[name] = now
+            why = "The saved password may be wrong." if "secrets" in err.lower() else "The network did not let me in, or gave no address."
+            self._say("I could not join %s. %s" % (name, why))
 
     def _repair(self, now, s):
         w = self.wifi

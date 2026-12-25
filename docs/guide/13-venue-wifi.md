@@ -117,11 +117,17 @@ The robot then joins it anywhere when no home network is in range.
 ## Step 3: at a new place
 
 1. Switch your phone hotspot on. Keep it on, with no timeout.
-2. Switch the robot on. He scans every 10 seconds and joins the hotspot by himself. If he finds no saved network for 60 seconds and no cable is plugged in, he says: "I am awake, but I cannot reach the network. Please switch on your phone hotspot." If he has a network but no internet, he says: "I am awake, but I cannot reach the internet. Please bring me closer to the Wi-Fi, or switch on your phone hotspot." He says it again every 3 minutes (only once while presenting). He saves these sentences while he has internet. With none saved yet, he gives two sad beeps.
+2. Switch the robot on. He scans every 10 seconds and joins the hotspot by himself. If he finds no saved network for 60 seconds and no cable is plugged in, he says: "I am awake, but I cannot reach the network. Please switch on your phone hotspot." If he has a network but no internet, he says: "I am awake, but I cannot reach the internet. Please bring me closer to the Wi-Fi, or switch on your phone hotspot." If he is on your phone hotspot but it gives no internet, he says: "I joined your phone hotspot, but it gives me no internet. Please check mobile data and data roaming on your phone." He says it again every 3 minutes (only once while presenting). He saves these sentences while he has internet. With none saved yet, he gives two sad beeps.
 3. Open the app on the same phone. It finds him on the hotspot network, usually about 30 seconds after you switch him on (he needs that long to start). If it does not, tap **Enter address** and type the address the phone shows for him.
 4. To use the venue's own Wi-Fi instead, open **Wi-Fi**, add it, and tap **Use**.
 
-If the hotspot does not work, plug in a network cable. That is the way back in.
+If he does not join the hotspot:
+
+1. Check that the phone itself has internet. Abroad, **data roaming** must be on.
+2. Check that the hotspot has the same name and password as when you saved it, uses WPA2, and allows 2.4 GHz.
+3. Switch on **Bluetooth tethering** if you paired the phone before (Step 4 below).
+4. Give the hotspot the **same name and password as your home Wi-Fi**. E2 already knows that network, so he should join the phone as if it were home. This has not been tested on the robot. Change the hotspot back before you go home.
+5. Plug in a network cable. That is the last way back in.
 
 ## Step 4: no Wi-Fi at all (Bluetooth from your phone)
 

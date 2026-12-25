@@ -130,7 +130,7 @@ The pack can run flat or the switch can be flipped at any time. So:
 
 - The robot keeps many saved networks. NetworkManager joins the highest in range: **home** (100), **phone hotspot** (50), **other places** (10).
 - E2 checks five steps: seen, joined, address given, gateway reached, internet reached. A failed step is named once in the log and in the app.
-- Not joined: every 10 seconds E2 scans and joins the best saved network in range, with no limit. The phone hotspot is a saved network, so he joins it as soon as it is on. Each saved network is set to retry without limit.
+- Not joined: every 10 seconds E2 scans and joins the best saved network in range, with no limit. The phone hotspot is a saved network, so he joins it as soon as it is on. Each saved network is set to retry without limit. When a join fails, he says why in the log and gives the other saved networks in range their turn before he tries that one again.
 - Joined but no address, or the router does not answer, for 40 seconds: E2 joins again. At most once a minute and 3 times in 10 minutes.
 - Joined to a network that does not work, and no network cable: E2 tries the other saved networks in range, best first. This happens after 30 seconds with no internet, or 60 seconds with no address or router. He stays on one that reaches the internet. Otherwise he goes back, and leaves that network alone for 3 minutes. He stays on the network that works until it stops working or he restarts.
 - While NetworkManager is joining, E2 does not start a second join.
@@ -139,6 +139,8 @@ The pack can run flat or the switch can be flipped at any time. So:
 - **Weak first join.** In the first 2 minutes after he joins a unit (at power-on, or after any new join), the rule is faster. At -68 dBm or weaker on two looks in a row (5 seconds apart, because one reading can be a dip), he looks for a unit that is at least 10 dB stronger, in any state except a talk or a presentation, and joins it. He looks twice at most for each unit. This moves him before his hello, so the first words of the day go over a good link.
 - **Never just silent.** He also says it at once when you say his wake word, or when he cannot make a sentence, and the network is the reason. The sentences are sounds saved on the robot. With none saved yet, he gives two sad beeps.
 - Speech is made on the internet, so E2 saves these sentences on the robot while the internet works. He can then say them offline.
+- When he is on the phone hotspot and it gives no internet, he says exactly that, and asks you to check mobile data and data roaming.
+- "Internet reached" is true when any one of three public addresses answers, because some networks block one of them.
 - "Internet reached" failing alone never makes E2 join the same network again. A hotel may need a web-page login.
 
 ### History

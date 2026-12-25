@@ -178,17 +178,22 @@ class Voice:
             f.write(pcm)
         os.replace(path + ".part", path)
 
-    def speak_offline(self, text):
-        """Say a sentence with no internet: from its saved sound, else two sad beeps, so people can tell he is working."""
-        if self.muted:
-            return False
+    def _saved_sound(self, text):
         pcm = self._kept(text)
         if pcm is None:
             try:
                 with open(self._any_path(text), "rb") as f:
-                    pcm = f.read()
+                    pcm = f.read() or None
             except OSError:
-                pcm = None
+                pass
+        return pcm
+
+    def speak_offline(self, text, instead=None):
+        """Say a sentence with no internet: from its saved sound, else the saved sound of `instead`, else two sad beeps,
+        so people can tell he is working."""
+        if self.muted:
+            return False
+        pcm = self._saved_sound(text) or (self._saved_sound(instead) if instead else None)
         self.speaking = True
         try:
             self._play_pcm(pcm or sad_beeps(), config.TTS_RATE)

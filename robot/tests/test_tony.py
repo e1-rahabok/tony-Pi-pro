@@ -227,7 +227,8 @@ class NoNetworkTests(unittest.TestCase):
                 self.assertTrue(v.keep("No network."))
             with mock.patch.object(config, "TTS_VOICE", "Another"):
                 v.speak_offline("No network.")
-        self.assertEqual(played[0], voice_mod.sad_beeps()); self.assertEqual(played[1], b"abcd")
+            v.speak_offline("A newer sentence, not saved yet.", "No network.")
+        self.assertEqual(played[0], voice_mod.sad_beeps()); self.assertEqual(played[1:], [b"abcd", b"abcd"])
 
 
 class BatteryWordsTests(unittest.TestCase):
@@ -464,7 +465,7 @@ class AttentionAndCreditTests(unittest.TestCase):
         self.addCleanup(setattr, gemini.STATS, "credit_gone", False)
         with mock.patch.object(tmain.wifi, "reachable", return_value=True):
             t.say("Hello there")
-        t.voice.speak_offline.assert_called_once_with(tmain.wifi.SAY_NO_CREDIT)
+        t.voice.speak_offline.assert_called_once_with(tmain.wifi.SAY_NO_CREDIT, None)
         t.motion = mock.Mock(disabled_until=0, last_gesture="", last_error="", last_cue=""); t.motion.posture.return_value = "upright"
         self.assertTrue(t.snapshot()["gemini"]["credit_gone"])
     def test_a_402_sets_and_a_good_answer_clears_the_credit_flag(self):
@@ -964,7 +965,7 @@ class PhotoTests(unittest.TestCase):
 class FakeVoice:
     def __init__(self): self.muted = False; self.speaking = False; self.said = []; self.phrase = mock.Mock(problem="")
     def speak(self, t): self.said.append(t); return True
-    def speak_offline(self, t): self.said.append(t); return True
+    def speak_offline(self, t, instead=None): self.said.append(t); return True
     def shut_up(self): self.said.append("<shut up>")
 
 class PostureAndGetUpTests(unittest.TestCase):
@@ -1844,6 +1845,25 @@ class WifiRepairTests(unittest.TestCase):
         self.run_for(0, 1800)
         self.assertGreater(len(self.ups()), 50)
         self.assertFalse(any("did not help" in m for k, m in self.events))
+    def test_a_network_that_refuses_him_does_not_block_the_phone_hotspot(self):
+        self.nm.saved = ["Home", "Phone"]; self.nm.priority = {"Home": 100, "Phone": 50}; self.nm.fail_up = {"Home"}
+        self.nm.connected = False; self.nm.in_scan = ["Home", "Phone"]
+        self.run_for(0, 30)
+        self.assertEqual([c[3] for c in self.ups()], ["Home", "Phone"]); self.assertEqual(self.nm.active, "Phone")
+        self.assertTrue(any("could not join Home" in m and "password" in m for k, m in self.events))
+    def test_a_failed_join_is_named_but_not_every_ten_seconds(self):
+        self.nm.connected = False; self.nm.in_scan = ["Home"]; self.nm.fail_up = {"Home"}
+        self.run_for(0, 290); self.assertEqual(sum("could not join" in m for k, m in self.events), 1)
+    def test_on_the_phone_hotspot_without_internet_he_names_the_phone(self):
+        self.nm.priority = {"Home": 50}; self.probe.inet = False
+        self.run_for(0, 90)
+        self.assertEqual(self.t.voice.speak_offline.call_args[0], (wifi.SAY_PHONE_NO_INTERNET, wifi.SAY_NO_INTERNET))
+        self.nm.priority = {"Home": 100}; self.assertEqual(self.w.trouble_sentence(), wifi.SAY_NO_INTERNET)
+    def test_the_internet_counts_as_reached_when_only_one_address_is_blocked(self):
+        p = wifi.Probe(); asked = []
+        p._connects = lambda ip, target: asked.append(target) or target != "1.1.1.1"
+        self.assertTrue(p.internet("192.168.1.26")); self.assertEqual(asked, ["1.1.1.1", "8.8.8.8"])
+        p._connects = lambda ip, target: False; self.assertFalse(p.internet("192.168.1.26"))
     def test_the_highest_priority_network_in_range_is_joined_first(self):
         self.nm.saved.append("Phone"); self.nm.priority = {"Home": 100, "Phone": 50}
         self.nm.connected = False; self.nm.in_scan = ["Phone", "Home"]

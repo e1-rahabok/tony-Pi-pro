@@ -67,7 +67,7 @@ ssh -i ~/.ssh/tonypi_ed25519 -o HostKeyAlias=e2-robot pi@<robot-ip>
 
 ## 1. Automated tests
 
-### E2's program (Python): 289 tests
+### E2's program (Python): 293 tests
 
 ```
 python robot/tests/test_tony.py
@@ -90,7 +90,7 @@ Needs Python 3 and `pip install flask pillow requests numpy`. It uses fake versi
 | Break dance | 8 | The routine is cut from the right pieces, each part runs once and never loops, a fall stops it before the floor part, stop ends it, it refuses on a low battery |
 | Dance requests | 8 | A dance from the app runs once, is refused when busy, low or not standing, and Stop or a fall ends the dance and the music |
 | Sleep | 3 | The camera turns off and on, and a wake word, a typed message or the app wakes it |
-| Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 40 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone never re-joins the same network, a network without internet is left for one that has it and returned to if neither does, a join in progress is not cut off |
+| Wi-Fi, Wi-Fi steps, Wi-Fi watch, Wi-Fi repair, Wi-Fi routes | 44 | A password never appears in a log or reply, the last saved network is never forgotten, a failed switch goes back, the five steps name the first failure, repairs are limited to once a minute and 3 per 10 minutes, a saved network that appears is joined within 10 seconds, seeking has no limit, the best network in range is joined first, a cable stops the spoken hotspot reminder, "internet reached" failing alone never re-joins the same network, a network without internet is left for one that has it and returned to if neither does, a join in progress is not cut off |
 | History, History wiring | 22 | Samples, runs and chat are stored and read back, a chart reports the exact lowest and highest value, the CPU figure has a value on the first read, old samples become daily summaries, a clock step moves the run instead of breaking it, an unclean end is closed at the next start, a clean shutdown and a clear are recorded, bad requests get 400 |
 | Live conversation | 10 | His voice and character are sent, a turn is played and written down, asked movements are done, stop ends at once, the wake word cuts him off, and with no connection the turn-by-turn way is used, the words heard are written as he starts to answer, a stock refusal starts a fresh conversation |
 | Wi-Fi link log | 5 | Every Wi-Fi line in the log says the unit, band, signal and speed of a moment before, a "link fine" line is written every 5 minutes only, and nothing changes without the detail |
