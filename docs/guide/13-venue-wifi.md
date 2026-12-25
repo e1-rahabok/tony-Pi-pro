@@ -110,7 +110,7 @@ A **phone hotspot** is the simplest venue network. The robot uses your phone's m
 
 1. Turn on the hotspot on your phone.
 2. Save its name and password once, with the kind **Phone hotspot**.
-3. On the phone, set the hotspot to stay on with no timeout. Choose WPA2 security, and allow 2.4 GHz, if the phone offers these choices.
+3. On the phone, set the hotspot to stay on with no timeout. Choose WPA2 security, and the 2.4 GHz band, if the phone offers these choices. E2 has not seen a hotspot on 5 GHz that other devices could see, so this is a limit of the robot.
 
 The robot then joins it anywhere when no home network is in range.
 
@@ -124,7 +124,7 @@ The robot then joins it anywhere when no home network is in range.
 If he does not join the hotspot:
 
 1. Check that the phone itself has internet. Abroad, **data roaming** must be on.
-2. Check that the hotspot has the same name and password as when you saved it, uses WPA2, and allows 2.4 GHz.
+2. Check that the hotspot has the same name and password as when you saved it, uses WPA2, and is on 2.4 GHz.
 3. Switch on **Bluetooth tethering** if you paired the phone before (Step 4 below).
 4. Give the hotspot the **same name and password as your home Wi-Fi**. E2 already knows that network, so he should join the phone as if it were home. This has not been tested on the robot. Change the hotspot back before you go home.
 5. Plug in a network cable. That is the last way back in.
