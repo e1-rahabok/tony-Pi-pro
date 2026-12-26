@@ -13,6 +13,8 @@ import com.e1rahabok.tonypipro.core.AiMode
 import com.e1rahabok.tonypipro.core.BatteryLevel
 import com.e1rahabok.tonypipro.core.BatteryMonitor
 import com.e1rahabok.tonypipro.core.BatteryState
+import com.e1rahabok.tonypipro.core.DemoE2
+import com.e1rahabok.tonypipro.core.DemoRobotApi
 import com.e1rahabok.tonypipro.core.Discovery
 import com.e1rahabok.tonypipro.core.JsonRpcClient
 import com.e1rahabok.tonypipro.core.MjpegReader
@@ -58,7 +60,8 @@ sealed interface Link {
     data class RobotOff(val robot: RobotInfo, val steps: List<String> = emptyList()) : Link
 }
 
-enum class VideoStatus { IDLE, WAITING, LIVE, RETRYING }
+/** SAMPLE is the demo's drawn picture. It is never called live. */
+enum class VideoStatus { IDLE, WAITING, LIVE, RETRYING, SAMPLE }
 
 data class LogEntry(val time: String, val text: String)
 
@@ -134,6 +137,12 @@ class RobotSession(private val app: Application) {
     private var videoIsTony = false
     private var currentRobot: RobotInfo? = null
     private val batteryMonitor = BatteryMonitor()
+
+    /** The pretend E2 while the demo runs, else null. While it is set, no command and no request leaves the phone. */
+    private var demoE2: DemoE2? = null
+    private val _demo = MutableStateFlow(false)
+    val demo: StateFlow<Boolean> = _demo.asStateFlow()
+    private val demoPicture by lazy { drawDemoPicture().asImageBitmap() }
 
     val lastRobot: RobotInfo?
         get() = prefs.getString("last_host", null)?.let {
@@ -234,8 +243,17 @@ class RobotSession(private val app: Application) {
         }
     }
 
-    private fun attach(robot: RobotInfo, newApi: RobotApi) {
+    /** Shows the app with made-up data and no robot. Nothing about it is saved: not the address, the last session or the history. */
+    fun startDemo() {
+        val l = _link.value
+        if (l !is Link.Disconnected && l !is Link.RobotOff) return
+        attach(DemoE2.ROBOT, DemoRobotApi(), DemoE2())
+    }
+
+    private fun attach(robot: RobotInfo, newApi: RobotApi, demoRobot: DemoE2? = null) {
         detach()
+        demoE2 = demoRobot
+        _demo.value = demoRobot != null
         currentRobot = robot
         api = newApi
         batteryMonitor.reset()
@@ -247,15 +265,17 @@ class RobotSession(private val app: Application) {
         connectionJobs += scope.launch { linkLoop(newApi) }
         connectionJobs += scope.launch { batteryLoop(newApi, controller) }
         connectionJobs += scope.launch { tonyLoop(robot.host) }
-        sessionStart = System.currentTimeMillis()
+        sessionStart = if (demoRobot == null) System.currentTimeMillis() else null      // no session record for a demo
         lastTonyBattery = null
         _link.value = Link.Connected(robot)
-        log("Control open to ${robot.name ?: robot.host} (${robot.host})")
+        log(if (demoRobot == null) "Control open to ${robot.name ?: robot.host} (${robot.host})" else "Demo started. No robot is used.")
     }
 
     private fun detach() {
         connectionJobs.forEach { it.cancel() }
         connectionJobs.clear()
+        demoE2 = null
+        _demo.value = false
         stopVideo()
         _tony.value = null
         _tonyLines.value = emptyList()
@@ -268,9 +288,10 @@ class RobotSession(private val app: Application) {
         scope.launch {
             modes?.stop("Disconnected")
             endSession("You disconnected")
+            val wasDemo = demoE2 != null
             detach()
             _link.value = Link.Disconnected()
-            log("Disconnected")
+            log(if (wasDemo) "Demo ended" else "Disconnected")
         }
     }
 
@@ -361,6 +382,7 @@ class RobotSession(private val app: Application) {
 
     private fun startVideo(port: Int = MjpegReader.DEFAULT_PORT, path: String = "/?action=stream", tony: Boolean = false) {
         val host = currentRobot?.host ?: return
+        if (demoE2 != null) return
         if (videoJob?.isActive == true) return
         videoIsTony = tony
         _videoStatus.value = VideoStatus.WAITING
@@ -387,16 +409,25 @@ class RobotSession(private val app: Application) {
         videoJob?.cancel()
         videoJob = null
         videoIsTony = false
-        _frame.value = null
-        _videoStatus.value = VideoStatus.IDLE
+        val sample = demoE2 != null
+        _frame.value = if (sample) demoPicture else null
+        _videoStatus.value = if (sample) VideoStatus.SAMPLE else VideoStatus.IDLE
     }
 
     // ---- Tony: the robot's own service. The app only watches it and sends Stop, Mute and typed text. ----
 
+    /** The client for E2, or for the pretend one while the demo runs. */
+    private fun tonyClient(host: String): TonyClient {
+        val pretend = demoE2 ?: return TonyClient(host, open = network::open)
+        return TonyClient(host, open = pretend::open)
+    }
+
     private suspend fun tonyLoop(host: String) {
-        val client = TonyClient(host, open = network::open)
+        val client = tonyClient(host)
+        val real = demoE2 == null
         var misses = 0
         var nextPrefetch = 0L
+        var nextRuns = 0L
         while (scope.isActive) {
             try {
                 // Both calls at once: they used to run one after the other, adding a round trip to every refresh.
@@ -410,11 +441,15 @@ class RobotSession(private val app: Application) {
                 _tony.value = status
                 status.battery.toState()?.let { lastTonyBattery = it }
                 _tonyLines.value = lines
-                if (System.currentTimeMillis() >= nextPrefetch) {
-                    nextPrefetch = System.currentTimeMillis() + 10 * 60_000L
-                    scope.launch { prefetchHistory(client) }
+                val now = System.currentTimeMillis()
+                if (real && now >= nextRuns) {
+                    // The run list and the chats every minute, so a short visit is kept too. The charts are many requests: every 10 minutes.
+                    nextRuns = now + 60_000L
+                    val charts = now >= nextPrefetch
+                    if (charts) nextPrefetch = now + 10 * 60_000L
+                    scope.launch(io) { prefetchHistory(client, charts) }
                 }
-                if (!_modeState.value.loaded && videoJob?.isActive != true) startVideo(TonyClient.DEFAULT_PORT, TonyClient.VIDEO_PATH, tony = true)
+                if (real && !_modeState.value.loaded && videoJob?.isActive != true) startVideo(TonyClient.DEFAULT_PORT, TonyClient.VIDEO_PATH, tony = true)
             } catch (_: Exception) {
                 if (++misses >= 3 && _tony.value != null) {
                     _tony.value = null
@@ -429,10 +464,10 @@ class RobotSession(private val app: Application) {
     }
 
     private fun tonyCall(what: String, block: (TonyClient) -> Unit) {
-        val host = currentRobot?.host ?: return
+        val client = tonyClient(currentRobot?.host ?: return)
         scope.launch {
             try {
-                withContext(io) { block(TonyClient(host, open = network::open)) }
+                withContext(io) { block(client) }
             } catch (e: Exception) {
                 log("$what failed: ${e.message}")
             }
@@ -441,8 +476,8 @@ class RobotSession(private val app: Application) {
 
     /** A Wi-Fi call that returns its answer (the Wi-Fi screen needs it). Runs off the main thread. Throws if the robot cannot be reached. */
     suspend fun <T> tonyWifi(block: (TonyClient) -> T): T {
-        val host = currentRobot?.host ?: throw java.io.IOException("No robot")
-        return withContext(io) { block(TonyClient(host, open = network::open)) }
+        val client = tonyClient(currentRobot?.host ?: throw java.io.IOException("No robot"))
+        return withContext(io) { block(client) }
     }
 
     /** An answer, and when it is only a saved copy ([savedAt], in milliseconds) because E2 did not answer. */
@@ -450,10 +485,12 @@ class RobotSession(private val app: Application) {
 
     /** Reads history from E2 and keeps the text as a saved copy. If E2 does not answer, returns the saved copy. Throws when there is neither. */
     suspend fun <T> tonyRead(path: String, parse: (String) -> T, cacheOnly: Boolean = false): Loaded<T> {
+        if (demoE2 != null) return Loaded(parse(tonyWifi { it.getRaw(path) }))      // made-up data never mixes with the saved copies
         val host = if (cacheOnly) null else currentRobot?.host
         if (host != null) {
             try {
-                val text = withContext(io) { TonyClient(host, open = network::open).getRaw(path) }
+                val client = tonyClient(host)
+                val text = withContext(io) { client.getRaw(path) }
                 val value = parse(text)
                 historyCache.put(path, text)
                 return Loaded(value)
@@ -468,26 +505,31 @@ class RobotSession(private val app: Application) {
     /** A change on the robot that needs no answer, run off the main thread (for example Clear history). Throws if E2 cannot be reached. */
     suspend fun tonyChange(block: (TonyClient) -> Unit) = tonyWifi(block)
 
-    fun clearHistoryCopies() = historyCache.clear()
+    /** Not in the demo: its Delete button must not remove the real copies. */
+    fun clearHistoryCopies() { if (demoE2 == null) historyCache.clear() }
 
-    /** True when a saved copy of the run list exists, so the Connect screen can offer it while E2 is not connected. */
-    fun hasSavedHistory(): Boolean = historyCache.get(TonyClient.sessionsPath(30)) != null
+    /** When the run list was last saved (milliseconds), so the Connect screen can offer it while E2 is not connected. Null when nothing is saved. */
+    fun historySavedAt(): Long? = historyCache.savedAt(TonyClient.sessionsPath(30))
 
     /**
-     * While connected, keeps a saved copy of every chart, the run list, the services and the latest chats. They are small.
+     * While connected, keeps a saved copy of the run list, every chat in it and (with [charts]) every chart and the services.
      * This is why the history can be read when E2 is off, for example to see how the battery fell before it went flat.
+     * A chat is read again only when it has new lines.
      */
-    private suspend fun prefetchHistory(client: TonyClient) {
-        suspend fun keep(path: String) {
-            try { historyCache.put(path, withContext(io) { client.getRaw(path) }) } catch (e: Exception) { /* try again next time */ }
+    private fun prefetchHistory(client: TonyClient, charts: Boolean) {
+        fun keep(path: String) {
+            try { historyCache.put(path, client.getRaw(path)) } catch (e: Exception) { /* try again next time */ }
         }
-        keep(TonyClient.SERVICES_PATH)
         keep(TonyClient.sessionsPath(30))
-        for (range in listOf("session", "24h", "7d", "30d")) {
-            for (metric in listOf("pct", "cpu_pct", "temp_c", "mem_pct", "wifi_dbm", "gemini_calls", "gemini_errors")) keep(TonyClient.historyPath(metric, range))
-        }
         val runs = historyCache.get(TonyClient.sessionsPath(30))?.let { runCatching { TonyHistoryJson.parseSessions(it.first) }.getOrNull() }
-        runs?.sessions?.filter { it.lines > 0 }?.take(6)?.forEach { keep(TonyClient.chatPath(it.id)) }
+        for (run in runs?.sessions.orEmpty()) {
+            val path = TonyClient.chatPath(run.id)
+            val saved = historyCache.get(path)?.let { runCatching { TonyHistoryJson.parseChat(it.first).lines.size }.getOrNull() }
+            if (run.chatCopyIsOld(saved)) keep(path)
+        }
+        if (!charts) return
+        keep(TonyClient.SERVICES_PATH)
+        for (range in listOf("session", "24h", "7d", "30d")) for (metric in TonyClient.CHART_METRICS) keep(TonyClient.historyPath(metric, range))
     }
 
     fun tonyWake() = tonyCall("Wake") { it.wake() }
@@ -567,6 +609,7 @@ class RobotSession(private val app: Application) {
      * A robot without E2 sends no progress, so there only the silence at the end is checked.
      */
     fun shutdown() {
+        if (demoE2 != null) return endDemo("The demo ended. With a real E2, this would shut him down.")
         val a = api ?: return
         val robot = currentRobot ?: return
         val viaTony = _tony.value != null
@@ -585,6 +628,12 @@ class RobotSession(private val app: Application) {
             log(first)
             watchShutdown(robot, viaTony, first)
         }
+    }
+
+    private fun endDemo(message: String) {
+        detach()
+        _link.value = Link.Disconnected(message)
+        log("Demo ended")
     }
 
     private suspend fun watchShutdown(robot: RobotInfo, viaTony: Boolean, first: String) {
@@ -626,6 +675,7 @@ class RobotSession(private val app: Application) {
     }
 
     fun reboot() {
+        if (demoE2 != null) return endDemo("The demo ended. With a real E2, this would restart him.")
         val a = api ?: return
         val robot = currentRobot ?: return
         scope.launch {

@@ -178,9 +178,12 @@ Useful while you watch: `ssh pi@<robot> journalctl -u tony.service -f` shows wha
 | B6 | Fold and unfold the phone. | Nothing drops. The layout changes. |
 | B7 | Tap the health panel. Open each section and each time range. | Six sections open. The Battery chart falls over a run and shows the 30 % and 20 % lines. Touching a chart shows a value and a time. |
 | B8 | Let E2 run for 30 minutes, then open **Runs**. | The run is listed with its battery at the start and the end. Tapping it shows the chat. |
-| B9 | Switch E2 off. On the Connect screen tap **Saved health and history**. | The charts and runs show, with "E2 is not answering. This is a saved copy". |
+| B9 | Switch E2 off. On the Connect screen look at **Saved history**, then tap it. | The card says when it was last updated. The charts, the runs and the chat of each run show, with "Saved copy. Last updated ...". There is no Delete button. |
 | B10 | Restart E2 (`sudo systemctl restart tony.service`). | The history is still there, and the new run starts a new line in Runs. |
 | B11 | Lock the phone. | The app stops any factory mode. |
+| B12 | Switch the phone's Wi-Fi off. On the Connect screen turn on **Demo mode**. Type "Tell me a joke", then open Volume, Character, Wi-Fi and Health. | Every screen has data. The demo bar is on each one. A joke comes back in about 2 seconds. |
+| B13 | With E2 on and near you, run the demo and press Dance, Stop and **Shut down robot**. | E2 does nothing. Shutdown ends the demo with a message. |
+| B14 | End the demo. | **Saved history** and **Last session** are the same as before the demo. |
 
 ### C. Safety
 

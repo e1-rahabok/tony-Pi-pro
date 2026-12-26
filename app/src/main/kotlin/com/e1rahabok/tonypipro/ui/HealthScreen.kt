@@ -111,7 +111,7 @@ fun HealthScreen(session: RobotSession, onBack: () -> Unit, onWifi: (() -> Unit)
             }
             problem = null
         } catch (e: Exception) {
-            problem = if (offline) "There is no saved copy of this yet. Open it once while E2 is answering." else "E2 is not answering, and there is no saved copy of this yet."
+            problem = if (offline) "There is no saved copy of this yet. Connect to E2 once, and the app saves it." else "E2 is not answering, and there is no saved copy of this yet."
         }
     }
     LaunchedEffect(sectionName, range) {
@@ -146,7 +146,8 @@ fun HealthScreen(session: RobotSession, onBack: () -> Unit, onWifi: (() -> Unit)
             problem?.let { Text(it, color = Brand.Coral, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) }
             if (savedAt != null) {
                 Text(
-                    "E2 is not answering. This is a saved copy from ${FriendlyTime.dayAndTime(savedAt)}.",
+                    if (offline) "Saved copy. Last updated ${FriendlyTime.dayAndTime(savedAt)}. Connect to E2 to see newer data."
+                    else "E2 is not answering. This is a saved copy, last updated ${FriendlyTime.dayAndTime(savedAt)}.",
                     color = WarnAmber, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                 )
             }

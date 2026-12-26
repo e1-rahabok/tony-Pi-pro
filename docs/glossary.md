@@ -104,6 +104,8 @@ These steps are for **turn by turn**. In a live conversation there is no separat
 | **motor voltage** | The voltage one motor gets from the battery. It follows the pack and the charger cable. |
 | **charging** | E2 saw the charger cable go in and has not seen it come out. |
 | **presenting mode** | Short and quiet, for a talk. |
+| **demo mode** | The app with made-up data and no robot. |
+| **saved history** | The copy of E2's history on the phone, for reading while he is off. |
 
 ## 9. Where these words are used
 

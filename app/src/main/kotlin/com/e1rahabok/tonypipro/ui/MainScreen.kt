@@ -24,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -74,16 +75,39 @@ fun MainScreen(session: RobotSession, robot: RobotInfo, posture: FoldPosture) {
     var showWifi by rememberSaveable { mutableStateOf(false) }
     var showPersonality by rememberSaveable { mutableStateOf(false) }
     var showHealth by rememberSaveable { mutableStateOf(false) }
+    val demo by session.demo.collectAsStateWithLifecycle()
     when {
-        showWifi -> WifiScreen(session, onBack = { showWifi = false })
-        showPersonality -> PersonalityScreen(session, onBack = { showPersonality = false })
-        showHealth -> HealthScreen(session, onBack = { showHealth = false }, onWifi = { showHealth = false; showWifi = true })
+        showWifi -> WithDemoBar(session, demo) { WifiScreen(session, onBack = { showWifi = false }) }
+        showPersonality -> WithDemoBar(session, demo) { PersonalityScreen(session, onBack = { showPersonality = false }) }
+        showHealth -> WithDemoBar(session, demo) { HealthScreen(session, onBack = { showHealth = false }, onWifi = { showHealth = false; showWifi = true }) }
         else -> Dashboard(session, robot, posture, onWifi = { showWifi = true }, onPersonality = { showPersonality = true }, onHealth = { showHealth = true })
+    }
+}
+
+/** The demo bar above a full screen. The bar takes the space of the status bar, so the screen below does not leave it free again. */
+@Composable
+private fun WithDemoBar(session: RobotSession, demo: Boolean, screen: @Composable () -> Unit) {
+    if (!demo) return screen()
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        DemoBar(session)
+        Box(Modifier.weight(1f).fillMaxWidth()) { screen() }
+    }
+}
+
+/** Always on screen while the demo runs, so nobody takes the made-up data for real. The switch ends the demo. */
+@Composable
+private fun DemoBar(session: RobotSession) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        LiveDot(Brand.Amber)
+        Spacer(Modifier.width(10.dp))
+        Text("Demo mode: sample data, no robot", color = Brand.Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Switch(checked = true, onCheckedChange = { session.disconnect() })
     }
 }
 
 @Composable
 private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPosture, onWifi: () -> Unit, onPersonality: () -> Unit, onHealth: () -> Unit) {
+    val demo by session.demo.collectAsStateWithLifecycle()
     val battery by session.battery.collectAsStateWithLifecycle()
     val batteryAvailable by session.batteryAvailable.collectAsStateWithLifecycle()
     val tony by session.tony.collectAsStateWithLifecycle()
@@ -101,7 +125,8 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
 
     val header = @Composable {
         Column {
-            Header(robot, onWifi = onWifi, onPersonality = onPersonality, onVolume = { showVolume = true }, onPower = { pendingPower = it.name }, onDisconnect = { session.disconnect() })
+            if (demo) DemoBar(session)
+            Header(robot, demo, onWifi = onWifi, onPersonality = onPersonality, onVolume = { showVolume = true }, onPower = { pendingPower = it.name }, onDisconnect = { session.disconnect() })
             tony?.gemini?.voiceNotice(ZoneId.systemDefault())?.let { Box(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) { Banner(it, WarnAmber) } }
         }
     }
@@ -249,7 +274,7 @@ private fun Dashboard(session: RobotSession, robot: RobotInfo, posture: FoldPost
 
 /** One slim row: the gradient wordmark, the robot's name, a live pill, and the power menu. */
 @Composable
-private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPersonality: () -> Unit, onVolume: () -> Unit, onPower: (PowerAction) -> Unit, onDisconnect: () -> Unit) {
+private fun Header(robot: RobotInfo, demo: Boolean, onWifi: () -> Unit, onPersonality: () -> Unit, onVolume: () -> Unit, onPower: (PowerAction) -> Unit, onDisconnect: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val narrow = maxWidth < 520.dp                       // a phone held upright: the pill shrinks to a dot and the buttons to less padding
@@ -259,9 +284,9 @@ private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPersonality: () -> Un
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(robot.name ?: "Robot", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(robot.host, fontSize = 11.sp, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (demo) "Sample data" else robot.host, fontSize = 11.sp, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (narrow) LiveDot(Brand.Mint, true) else Pill("Control open", Brand.Mint, pulse = true)
+        if (!demo) { if (narrow) LiveDot(Brand.Mint, true) else Pill("Control open", Brand.Mint, pulse = true) }
         Spacer(Modifier.width(8.dp))
         SoftButton("Volume", onClick = onVolume, height = 32.dp, padding = pad)
         Spacer(Modifier.width(6.dp))
@@ -275,7 +300,7 @@ private fun Header(robot: RobotInfo, onWifi: () -> Unit, onPersonality: () -> Un
                 DropdownMenuItem(text = { Text("Get up") }, onClick = { menu = false; onPower(PowerAction.GET_UP) })
                 DropdownMenuItem(text = { Text("Restart robot") }, onClick = { menu = false; onPower(PowerAction.REBOOT) })
                 DropdownMenuItem(text = { Text("Shut down robot") }, onClick = { menu = false; onPower(PowerAction.SHUTDOWN) })
-                DropdownMenuItem(text = { Text("Disconnect") }, onClick = { menu = false; onDisconnect() })
+                DropdownMenuItem(text = { Text(if (demo) "End the demo" else "Disconnect") }, onClick = { menu = false; onDisconnect() })
             }
         }
     }
@@ -320,7 +345,7 @@ private fun CameraBox(session: RobotSession, asleep: Boolean, modifier: Modifier
             VideoStatus.IDLE -> "No video"
             VideoStatus.WAITING -> "Waiting for the camera…"
             VideoStatus.RETRYING -> "Video interrupted. Trying again…"
-            VideoStatus.LIVE -> null
+            VideoStatus.LIVE, VideoStatus.SAMPLE -> null
         }
         if (label != null) Text(label, color = Brand.Muted, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
         if (status == VideoStatus.LIVE) {
