@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,11 +23,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,10 +108,15 @@ fun ConnectScreen(session: RobotSession, onOpenAppSettings: () -> Unit, onSavedH
                 enabled = target != null && permissionOk && !connecting, height = 66.dp, textSize = 19.sp,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Links(
-                onAddress = { manualOpen = true }.takeIf { !showManual },
-                onHistory = onSavedHistory.takeIf { session.hasSavedHistory() },
-            )
+            // Both work with no robot, so they sit high on the screen.
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HistoryCard(savedAt = remember(link) { session.historySavedAt() }, onOpen = onSavedHistory, modifier = Modifier.weight(1f).fillMaxHeight())
+                DemoCard(
+                    enabled = link is Link.Disconnected || link is Link.RobotOff, onStart = { session.startDemo() },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
+            if (!showManual) AddressLink(onAddress = { manualOpen = true })
             if (showManual) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -222,24 +230,41 @@ private fun Footer() {
     )
 }
 
-/** Two quiet links right under the Connect button, so they stay on screen without scrolling. */
+/** The copy of E2's history kept on this phone. It opens with E2 switched off. */
 @Composable
-private fun Links(onAddress: (() -> Unit)?, onHistory: (() -> Unit)?) {
-    if (onAddress == null && onHistory == null) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onHistory != null) {
+private fun HistoryCard(savedAt: Long?, onOpen: () -> Unit, modifier: Modifier) {
+    GlassCard(accent = Brand.Cyan, tint = Panel, modifier = modifier.clickable(enabled = savedAt != null, onClick = onOpen)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (savedAt != null) "Saved history \u203A" else "Saved history", color = if (savedAt != null) Brand.Cyan else Brand.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Saved health and history \u203A", color = Brand.Cyan, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { onHistory() }.padding(vertical = 6.dp),
-            )
-        }
-        if (onAddress != null) {
-            Text(
-                "Enter address", color = Brand.Cyan, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { onAddress() }.padding(vertical = 6.dp),
+                if (savedAt != null) "Last updated ${FriendlyTime.dayAndTime(savedAt)}" else "Empty. Connect to E2 once to save it.",
+                color = Brand.Muted, fontSize = 13.sp,
             )
         }
     }
+}
+
+/** Turns on the demo, which opens the dashboard with made-up data. */
+@Composable
+private fun DemoCard(enabled: Boolean, onStart: () -> Unit, modifier: Modifier) {
+    GlassCard(accent = Brand.Violet, tint = Panel, modifier = modifier.clickable(enabled = enabled, onClick = onStart)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Demo mode", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Sample data, no robot", color = Brand.Muted, fontSize = 13.sp)
+            }
+            Switch(checked = false, onCheckedChange = { onStart() }, enabled = enabled)
+        }
+    }
+}
+
+/** A quiet link to type E2's address. */
+@Composable
+private fun AddressLink(onAddress: () -> Unit) {
+    Text(
+        "Enter address", color = Brand.Cyan, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clickable { onAddress() }.padding(vertical = 6.dp),
+    )
 }
 
 /** The single status message. Quiet when idle; a coloured card only when something needs attention. */

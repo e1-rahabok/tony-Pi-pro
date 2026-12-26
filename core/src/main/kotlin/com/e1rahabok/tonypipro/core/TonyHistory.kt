@@ -94,6 +94,9 @@ data class SessionInfo(
     /** True when the run ended without a clean stop (power cut or crash). */
     val endedBadly: Boolean get() = reason.startsWith("no clean stop")
 
+    /** True when a saved copy of this run's chat with [savedLines] lines (null for no copy) is missing something. E2 sends at most [CHAT_LIMIT] lines. */
+    fun chatCopyIsOld(savedLines: Int?): Boolean = lines > 0 && savedLines != minOf(lines, CHAT_LIMIT)
+
     /** How the run ended, in one or two words for a table. */
     val endedShort: String get() = when {
         running -> "Running"
@@ -102,6 +105,10 @@ data class SessionInfo(
         reason == "clean shutdown" -> "Shut down"
         reason.startsWith("E2 stopped") -> "Stopped"
         else -> reason
+    }
+
+    companion object {
+        const val CHAT_LIMIT = 500
     }
 }
 

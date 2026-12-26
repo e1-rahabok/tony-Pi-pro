@@ -9,6 +9,7 @@ import java.io.File
 class HistoryCache(private val dir: File) {
     private fun file(key: String) = File(dir, key.replace(Regex("[^A-Za-z0-9]+"), "_").take(120) + ".json")
 
+    @Synchronized
     fun put(key: String, text: String) {
         runCatching {
             dir.mkdirs()
@@ -23,6 +24,9 @@ class HistoryCache(private val dir: File) {
         val f = file(key)
         return if (f.exists()) runCatching { f.readText() to f.lastModified() }.getOrNull() else null
     }
+
+    /** When the copy was saved (milliseconds), or null when there is none. */
+    fun savedAt(key: String): Long? = file(key).lastModified().takeIf { it > 0 }
 
     fun clear() {
         runCatching { dir.listFiles()?.forEach { it.delete() } }

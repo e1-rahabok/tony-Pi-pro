@@ -167,6 +167,8 @@ class TonyClient(
         const val SCAN_TIMEOUT_MS = 12000
         const val VIDEO_PATH = "/video"
         const val SERVICES_PATH = "/services"
+        /** The readings the Health screen draws. */
+        val CHART_METRICS = listOf("pct", "cpu_pct", "temp_c", "mem_pct", "wifi_dbm", "gemini_calls", "gemini_errors")
         /** How many points a chart asks for. Longer ranges ask for more, so the line keeps its shape. */
         fun pointsFor(range: String) = if (range == "session" || range == "24h") 120 else 240
         fun historyPath(metric: String, range: String, points: Int = pointsFor(range)) = "/history?metric=$metric&range=$range&points=$points"

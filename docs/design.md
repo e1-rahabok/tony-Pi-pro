@@ -164,13 +164,14 @@ The pack can run flat or the switch can be flipped at any time. So:
 
 | Screen | What it shows |
 |---|---|
-| **Connect** | A full-screen photo of the robot with panels on top. It looks for E2 every 2 seconds while he is not found, and every 12 seconds once he is. The first pass broadcasts. The second pass also sends a direct message to every address of the network, which gets through a phone hotspot where a broadcast is dropped. It says when he was detected. It also shows how the last session ended. |
+| **Connect** | A full-screen photo of the robot with panels on top. It looks for E2 every 2 seconds while he is not found, and every 12 seconds once he is. The first pass broadcasts. The second pass also sends a direct message to every address of the network, which gets through a phone hotspot where a broadcast is dropped. It says when he was detected. It also shows how the last session ended. Two cards work with no robot: **Saved history**, with the time it was last updated, and **Demo mode**. |
+| **Demo mode** | The dashboard and every screen behind it, with made-up data and no robot. See "Demo mode" below. |
 | **Dashboard** | Three parts: the live camera (small, 4:3), a health panel (battery in % and minutes, state, Wi-Fi, CPU heat, Gemini calls, camera, **Charged** and **Set voltage**), and the Gemini chat with what E2 heard and said. The chat has a line that says real time or turn by turn, **Mute** and **Wake**, a **Dance** button and a box to type to E2. A yellow line at the top shows while his voice is used up. |
 | **Bluetooth card** (on the Wi-Fi screen) | **Pair my phone** opens the 2-minute window and tells what to tap on the phone. After that: the phone's name, whether he is online through it, **Connect now** and **Forget**. |
 | **Volume** | A button at the top of the dashboard. A window with a slider (10 to 100 percent) and three quick buttons: Soft, Normal and Loud. Each change is sent when you let go, and E2 says a short sentence at the new level. On a narrow screen the buttons are tighter and the "Control open" pill is a dot. |
 | **Character** | Presenting mode, little steps, "Hey E2", live voice, voice, pitch and the text that describes who he is. |
 | **Wi-Fi** | The five steps with a tick, cross or dot. The network in use. Saved networks with a kind (home, phone hotspot, other). Nearby networks, and a form to add one. |
-| **Health** | Opens when you tap the health panel. Six sections: Battery, CPU and memory, Wi-Fi, Services, Gemini and Runs. Charts for this run, 24 hours, 7 days or 30 days, with touch to read a value. The Battery section shows the drain per hour and the time left for four kinds of use (asleep, idle, chatting, moving a lot). The Services section lists the factory software, E2, the network and clock services and the sound server, and names the other services that run. Runs is a table of earlier runs, newest first, with a heading for each day: start time, how long, battery, chat lines, Gemini, highest CPU temperature and how it ended. Tap a run to read its chat. The app keeps a saved copy, so you can read it when E2 is off ("Saved health and history" on the Connect screen). |
+| **Health** | Opens when you tap the health panel. Six sections: Battery, CPU and memory, Wi-Fi, Services, Gemini and Runs. Charts for this run, 24 hours, 7 days or 30 days, with touch to read a value. The Battery section shows the drain per hour and the time left for four kinds of use (asleep, idle, chatting, moving a lot). The Services section lists the factory software, E2, the network and clock services and the sound server, and names the other services that run. Runs is a table of earlier runs, newest first, with a heading for each day: start time, how long, battery, chat lines, Gemini, highest CPU temperature and how it ended. Tap a run to read its chat. The app keeps a saved copy, so you can read it when E2 is off (**Saved history** on the Connect screen). See "Saved history" below. |
 | **Power** | Shutdown and restart, each behind a confirm screen. The app shows E2's real shutdown steps one by one. |
 
 ### Safety
@@ -182,6 +183,22 @@ The pack can run flat or the switch can be flipped at any time. So:
 - The app never says "off" because it sent a command. It says "should be off" only after the robot has stayed silent for 8 seconds. It says the shutdown did not happen if the robot still answers after 2.5 minutes.
 - A real shutdown can only be started again by the power switch. The app says so.
 - Ports on the robot have no password. This is accepted for a home network.
+
+### Saved history
+
+- While the app is connected, it saves the run list and every chat in it once a minute, and all charts and the services every 10 minutes. The first save is right after it connects.
+- The copy is in the app's own storage on the phone. Android removes it with the app. **Delete the history** in the app removes the copy too.
+- With no connection, the view shows "Last updated" with the time. The buttons that change E2 are not there: the Delete button and the way to the Wi-Fi screen.
+- The copy holds what E2 had at the last save. What he did after that shows only when the app connects again.
+
+### Demo mode
+
+- For showing the app to someone with no robot. Turn on **Demo mode** on the Connect screen. It also works with no Wi-Fi and without the local network permission.
+- A pretend E2 inside the app (`DemoE2` in `:core`) answers in place of the robot, in the same format. So the demo uses the real screens. Its replies to typed messages are fixed sentences, not Gemini.
+- While it runs, no command and no request leaves the phone. A real robot on the same network does not notice it.
+- A bar at the top says "Demo mode: sample data, no robot" on every screen. The camera shows a drawn picture marked "Sample picture", never "LIVE".
+- It saves nothing. The real saved history, last session and address stay as they are.
+- The switch in the bar ends it. Shutdown and Restart end it too, and say what they do with a real E2.
 
 ### Built for a foldable
 

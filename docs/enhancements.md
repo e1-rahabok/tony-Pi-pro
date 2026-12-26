@@ -55,6 +55,8 @@ The app is optional. It is a dashboard. It is made for one phone, the Honor Magi
 | **Mute and Wake** | Mute the voice. Wake E2 from sleep. | Works on the robot |
 | **Wi-Fi screen** | Shows the five Wi-Fi steps with a tick, a cross or a dot, and a one-line summary. Lists saved networks with a kind chip (home, phone hotspot, other; tap to change), scans for nearby ones and adds a new one with a password. | Works on the phone (checked with a pretend robot) |
 | **Health screen** | Tap the health panel to open six sections with charts: Battery, CPU and memory, Wi-Fi, Services, Gemini and Runs. The Battery chart has the 30 % and 20 % lines and the drain per hour. Services lists 19 named services in three groups, and names the other services that run. Runs lists earlier runs and their chat. A saved copy on the phone can be read when E2 is off. A button deletes the history. | Works on the phone with real data from the robot, live and as a saved copy |
+| **Demo mode** | A switch on the Connect screen shows the whole app with made-up data and no robot. | Built, not yet tried on the phone |
+| **Saved history card** | The Connect screen says when the saved copy was last updated. The copy holds the chat of every run in the list. | Built, not yet tried on the phone |
 | **Shows what is true** | The app never says "off" because it sent a command. It says it only after the robot stops answering. The battery shows "~" when it is an estimate. | Works |
 | **Built for a foldable** | Two columns when the screen is wide, one when narrow. Reads the fold posture. | Unfolded screen checked; half-fold not checked |
 

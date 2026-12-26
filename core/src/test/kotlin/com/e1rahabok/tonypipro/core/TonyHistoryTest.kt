@@ -35,6 +35,15 @@ class TonyHistoryTest {
     }
 
     @Test
+    fun aChatIsReadAgainOnlyWhenItHasNewLines() {
+        assertTrue(SessionInfo(lines = 4).chatCopyIsOld(null))
+        assertTrue(SessionInfo(lines = 4).chatCopyIsOld(2))
+        assertFalse(SessionInfo(lines = 4).chatCopyIsOld(4))
+        assertFalse(SessionInfo(lines = 0).chatCopyIsOld(null))
+        assertFalse(SessionInfo(lines = 900).chatCopyIsOld(500))      // E2 sends no more than 500
+    }
+
+    @Test
     fun aSeriesIsReadWithItsPointsAndMarkers() {
         val s = TonyHistoryJson.parseSeries(
             """{"metric":"pct","range":"24h","since":100.0,"until":900.0,"points":[[100.5,90.0],[160.5,89.5]],

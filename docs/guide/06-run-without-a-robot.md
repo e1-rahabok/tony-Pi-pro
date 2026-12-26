@@ -2,6 +2,8 @@
 
 **Goal:** see the whole app work with a pretend robot on your laptop. Nothing can move, and nothing can break.
 
+**Only want to look at the app, or show it to someone?** Turn on **Demo mode** on the Connect screen. It needs no laptop and no robot. The rest of this chapter is for testing the app's connection too.
+
 This is the safest way to learn the app. We also made every dashboard screenshot in this guide this way. The dashboard is the app's main screen.
 
 ```mermaid
